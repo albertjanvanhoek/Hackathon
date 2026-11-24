@@ -1,0 +1,64 @@
+analysis:
+  id: clean_growth
+  question: Is the outbreak growing, and how fast?
+  disease: Simulated respiratory pathogen
+  analyst: to be filled in
+data:
+  raw_path: evals/cases/clean_growth/raw.csv
+  cutoff_date: '2026-02-18'
+  date_formats:
+  - '%Y-%m-%d'
+  - '%d/%m/%Y'
+  - '%Y%m%d'
+  columns:
+    case_id: id
+    date_onset: onset
+    date_report: reported
+    sex: sex
+    age_years: age
+    district: district
+reference:
+  districts:
+  - North
+  - South
+  - East
+  - West
+  - Central
+  district_max_edit_distance: 1
+  sex_codes:
+    m:
+    - m
+    - male
+    - man
+    - '1'
+    f:
+    - f
+    - female
+    - woman
+    - '2'
+    unknown:
+    - u
+    - unknown
+    - unk
+    - ''
+    - '9'
+  plausible_onset_min: '2025-01-01'
+  age_max: 120
+  age_bands:
+  - 0
+  - 5
+  - 15
+  - 25
+  - 45
+  - 65
+  - 120
+model:
+  method: loglinear_quasipoisson
+  right_truncation_days: 7
+  fit_window: auto
+  generation_interval:
+    mean: 5.0
+    sd: 2.0
+checkpoints:
+- clean
+- model

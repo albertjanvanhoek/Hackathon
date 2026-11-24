@@ -1,35 +1,73 @@
 #!/usr/bin/env Rscript
-# Validator for epi-report: numbers match the model, figures resolve, no row-level data leaks.
-suppressPackageStartupMessages({ library(yaml); library(jsonlite) })
-args <- commandArgs(trailingOnly = TRUE)
-spec <- read_yaml(args[1]); run_dir <- args[2]; dir <- file.path(run_dir, "05_report")
-checks <- list()
-check <- function(name, ok, detail = "") {
-  checks[[length(checks) + 1]] <<- list(name = name, passed = isTRUE(ok), detail = detail)
-}
-done <- function() {
-  passed <- all(vapply(checks, `[[`, TRUE, "passed"))
-  write_json(list(stage = "report", passed = passed, checks = checks),
-             file.path(dir, "validation.json"), auto_unbox = TRUE, pretty = TRUE)
-  quit(save = "no", status = if (passed) 0 else 1)
-}
-p <- file.path(dir, "report.md")
-check("report.md present", file.exists(p)); if (!file.exists(p)) done()
-txt <- paste(readLines(p), collapse = "\n")
+# Validator for epi-report: the verdict follows from the estimates, the headline matches the
+# verdict, every number is bound to its parameter, caveats are present, no case ids leak.
+source(file.path(Sys.getenv("EPI_ROOT", "."), "framework", "validator.R"))
+V <- validator("report")
+res  <- jsonlite::fromJSON(V$path("05_report", "results.json"))
+md   <- readLines(V$path("05_report", "report.md"))
+txt  <- paste(md, collapse = "\n")
+est  <- V$read("03_model/estimates.csv")
+mrep <- jsonlite::fromJSON(V$path("03_model", "model_report.json"))
+r <- est[est$parameter == "growth_rate", ]
+f2 <- function(x) ifelse(is.finite(x), formatC(x, format = "f", digits = 2), "infinite")
+f3 <- function(x) ifelse(is.finite(x), formatC(x, format = "f", digits = 3), "Inf")
 
-est <- read.csv(file.path(run_dir, "03_model", "estimates.csv"))
-vals <- formatC(c(est$estimate, est$lower, est$upper)[is.finite(c(est$estimate, est$lower, est$upper))],
-                format = "f", digits = 3)
-missing <- vals[!vapply(vals, function(v) grepl(v, txt, fixed = TRUE), TRUE)]
-check("all model estimates appear in the report", !length(missing), paste(missing, collapse = ", "))
+# verdict: recomputed independently from estimates and the completeness diagnostic
+exp_verdict <- if (isTRUE(mrep$completeness_trend$drift)) "uncertain_observation" else
+  if (r$lower > 0) "growing" else if (r$upper < 0) "declining" else "uncertain"
+V$check("verdict_recomputed", identical(res$verdict, exp_verdict), sprintf("%s vs expected %s", res$verdict, exp_verdict))
 
-imgs <- regmatches(txt, gregexpr("\\]\\(([^)]+\\.png)\\)", txt))[[1]]
-imgs <- sub("^\\]\\(", "", sub("\\)$", "", imgs))
-check("report embeds figures", length(imgs) >= 2)
-check("figure links resolve", all(file.exists(file.path(dir, imgs))), paste(imgs, collapse = ", "))
+# headline: exactly one key-finding line, equal to results.json, wording consistent with the verdict
+V$safe("headline_matches_verdict", {
+  k <- match("## Key finding", md); line <- md[k + 2]
+  du <- est[est$parameter %in% c("doubling_time", "halving_time"), ]
+  pct <- formatC(100 * abs(exp(r$estimate) - 1), format = "f", digits = 1)
+  words_ok <- switch(exp_verdict,
+    growing = grepl("increasing", line) && !grepl("decreasing|uncertain", line) &&
+      grepl(paste0(pct, "%"), line, fixed = TRUE) && grepl(f2(du$estimate), line, fixed = TRUE),
+    declining = grepl("decreasing", line) && !grepl("increasing|uncertain", line) &&
+      grepl(paste0(pct, "%"), line, fixed = TRUE) && grepl(f2(du$estimate), line, fixed = TRUE),
+    uncertain = grepl("uncertain", line) && !grepl("increasing|decreasing", line),
+    uncertain_observation = grepl("may reflect reporting", line) && !grepl("increasing|decreasing", line))
+  identical(line, res$headline) && words_ok && sum(md == res$headline) == 1 &&
+    !grepl("outbreak is (growing|declining)", txt, ignore.case = TRUE)
+})
 
-ids <- read.csv(file.path(run_dir, "01_clean", "clean.csv"), colClasses = "character")$case_id
-leaked <- ids[vapply(ids, function(i) grepl(paste0("\\b", i, "\\b"), txt), TRUE)]
-check("no case ids in report (aggregates only)", !length(leaked), paste(head(leaked, 5), collapse = ", "))
-check("report states the question", grepl(spec$analysis$question, txt, fixed = TRUE))
-done()
+# numbers: results.json estimates equal the model output; the estimates table row by row;
+# any "R = x" elsewhere in the text must be one of the R values
+V$safe("numbers_bound_to_estimates", {
+  e <- res$estimates
+  same <- identical(e$parameter, est$parameter) &&
+    all(abs(e$estimate - est$estimate) < 1e-9 | (is.infinite(e$estimate) & is.infinite(est$estimate)))
+  rows <- vapply(seq_len(nrow(est)), function(i) {
+    expect <- sprintf("| %s | %s | %s to %s |", est$parameter[i], f3(est$estimate[i]), f3(est$lower[i]), f3(est$upper[i]))
+    sum(startsWith(md, expect)) == 1 && sum(startsWith(md, paste0("| ", est$parameter[i], " |"))) == 1
+  }, TRUE)
+  Rv <- f2(unlist(est[est$parameter == "R", c("estimate", "lower", "upper")]))
+  stated <- regmatches(txt, gregexpr("\\bR\\s*=\\s*-?[0-9.]+", txt))[[1]]
+  stated <- sub("^R\\s*=\\s*", "", stated)
+  same && all(rows) && all(stated %in% c(Rv, f3(unlist(est[est$parameter == "R", c("estimate", "lower", "upper")]))))
+})
+
+V$check("caveats_present", all(vapply(c(mrep$warnings, mrep$assumptions), function(w) grepl(w, txt, fixed = TRUE), TRUE)),
+        paste(length(mrep$warnings), "warnings,", length(mrep$assumptions), "assumptions"))
+
+imgs <- sub("^!\\[[^]]*\\]\\(([^)]+)\\)$", "\\1", grep("^!\\[[^]]*\\]\\([^)]+\\.png\\)$", md, value = TRUE))
+V$check("figures_resolve", length(imgs) == 2 && all(file.exists(file.path(V$dir, imgs))), paste(imgs, collapse = ", "))
+
+# privacy: literal token comparison (no regex built from identifiers). Purely numeric ids
+# cannot be told apart from aggregate numbers and are skipped; that limit is reported.
+ids <- read.csv(V$path("01_clean", "clean.csv"), colClasses = "character", na.strings = character(0))$case_id
+tokens <- unique(unlist(strsplit(paste(c(md, if (file.exists(V$path("05_report", "report.html")))
+  readLines(V$path("05_report", "report.html"), warn = FALSE)), collapse = " "), "[^A-Za-z0-9_.-]+")))
+checkable <- ids[grepl("[A-Za-z]", ids)]
+leaked <- intersect(checkable, tokens)
+V$check("no_case_ids", !length(leaked),
+        sprintf("%d ids checked, %d numeric-only ids not checkable, %d found%s", length(checkable),
+                length(ids) - length(checkable), length(leaked),
+                if (length(leaked)) paste0(": ", paste(head(leaked, 3), collapse = ", ")) else ""))
+
+if (file.exists(V$path("05_report", "report.html")))
+  V$check("html_consistent", file.size(V$path("05_report", "report.html")) > 1000 &&
+            grepl(substr(res$headline, 1, 40), paste(readLines(V$path("05_report", "report.html"), warn = FALSE), collapse = " "), fixed = TRUE))
+V$finish()

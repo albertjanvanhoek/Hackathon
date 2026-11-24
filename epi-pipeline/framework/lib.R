@@ -1,0 +1,140 @@
+# Shared harness functions: contracts, spec preflight, hashing, manifest,
+# structural output checks and validation-result checks.
+# Sourced by run_pipeline.R, framework/approve.R and evals/score.R.
+
+suppressPackageStartupMessages({ library(yaml); library(jsonlite) })
+
+md5 <- function(p) unname(tools::md5sum(p))
+same_json <- function(a, b) identical(as.character(toJSON(a, auto_unbox = TRUE)), as.character(toJSON(b, auto_unbox = TRUE)))
+load_contracts <- function(path = "contracts.yaml") read_yaml(path)
+stage_names <- function(contracts) vapply(contracts$stages, `[[`, "", "name")
+stage_of <- function(contracts, name) contracts$stages[[match(name, stage_names(contracts))]]
+
+# ---- spec preflight ---------------------------------------------------------
+get_path <- function(x, path) {
+  for (k in strsplit(path, ".", fixed = TRUE)[[1]]) {
+    if (!is.list(x) || is.null(x[[k]])) return(NULL)
+    x <- x[[k]]
+  }
+  x
+}
+
+is_date <- function(v) is.character(v) && length(v) == 1 &&
+  !is.na(suppressWarnings(as.Date(v, format = "%Y-%m-%d"))) &&
+  format(as.Date(v, format = "%Y-%m-%d")) == v
+
+check_spec <- function(spec, contracts) {
+  errs <- character()
+  add <- function(...) errs <<- c(errs, sprintf(...))
+  for (path in names(contracts$spec_schema)) {
+    rule <- contracts$spec_schema[[path]]
+    v <- get_path(spec, path)
+    if (is.null(v)) { add("%s: missing", path); next }
+    ok <- switch(rule[["type"]],
+      string  = is.character(v) && length(v) == 1 && nzchar(v),
+      date    = is_date(v),
+      integer = is.numeric(v) && length(v) == 1 && v == round(v),
+      number  = is.numeric(v) && length(v) == 1 && is.finite(v),
+      list    = length(v) >= (rule[["min_length"]] %||% 0),
+      map     = is.list(v) && all(rule[["required_keys"]] %in% names(v)),
+      enum    = length(v) == 1 && v %in% unlist(rule[["values"]]),
+      FALSE)
+    if (!isTRUE(ok)) { add("%s: invalid value %s (expected %s%s)", path,
+                           paste(format(unlist(v)), collapse = ","), rule[["type"]],
+                           if (!is.null(rule[["values"]])) paste0(" in {", paste(unlist(rule[["values"]]), collapse = ", "), "}") else "")
+                       next }
+    if (!is.null(rule[["pattern"]]) && !grepl(rule[["pattern"]], v)) add("%s: does not match %s", path, rule[["pattern"]])
+    if (!is.null(rule[["min"]]) && v < rule[["min"]]) add("%s: %s < %s", path, v, rule[["min"]])
+    if (!is.null(rule[["max"]]) && v > rule[["max"]]) add("%s: %s > %s", path, v, rule[["max"]])
+    if (!is.null(rule[["min_exclusive"]]) && v <= rule[["min_exclusive"]]) add("%s: must be > %s", path, rule[["min_exclusive"]])
+    if (isTRUE(rule[["increasing"]]) && any(diff(unlist(v)) <= 0)) add("%s: must be strictly increasing", path)
+    if (isTRUE(rule[["values_from_stages"]]) && !all(unlist(v) %in% stage_names(contracts)))
+      add("%s: unknown stage(s) %s", path, paste(setdiff(unlist(v), stage_names(contracts)), collapse = ","))
+  }
+  # cross-field rules
+  lo <- get_path(spec, "reference.plausible_onset_min"); hi <- get_path(spec, "data.cutoff_date")
+  if (is_date(lo %||% "") && is_date(hi %||% "") && as.Date(lo) >= as.Date(hi))
+    add("reference.plausible_onset_min must be before data.cutoff_date")
+  fw <- get_path(spec, "model.fit_window")
+  if (is.null(fw)) add("model.fit_window: missing (use 'auto' or two dates)")
+  else if (!identical(fw, "auto")) {
+    fw <- unlist(fw)
+    if (length(fw) != 2 || !all(vapply(fw, is_date, TRUE))) add("model.fit_window: must be 'auto' or two YYYY-MM-DD dates")
+    else if (as.Date(fw[1]) >= as.Date(fw[2])) add("model.fit_window: start must be before end")
+    else if (is_date(hi %||% "") && as.Date(fw[2]) > as.Date(hi) - (spec$model$right_truncation_days %||% 0))
+      add("model.fit_window: end falls inside the truncated period")
+  }
+  for (code in names(spec$reference$sex_codes %||% list()))
+    if (!is.null(spec$reference$sex_codes[[code]]) && !is.atomic(unlist(spec$reference$sex_codes[[code]])))
+      add("reference.sex_codes.%s: must be a list of codes", code)
+  errs
+}
+`%||%` <- function(a, b) if (is.null(a)) b else a
+
+# ---- code identity and manifest --------------------------------------------
+code_files <- function() {
+  f <- c("run_pipeline.R", "contracts.yaml",
+         list.files("framework", recursive = TRUE, full.names = TRUE),
+         list.files("skills", recursive = TRUE, full.names = TRUE))
+  sort(f[file.exists(f) & !grepl("(^|/)tests/fixtures/", f)])
+}
+code_hashes <- function() { f <- code_files(); as.list(setNames(md5(f), f)) }
+code_digest <- function(h = code_hashes()) {
+  tmp <- tempfile(); writeLines(paste(names(h), unlist(h)), tmp); on.exit(unlink(tmp)); md5(tmp)
+}
+git_identity <- function() {
+  commit <- tryCatch(suppressWarnings(system2("git", c("rev-parse", "HEAD"), stdout = TRUE, stderr = FALSE)),
+                     error = function(e) character())
+  dirty <- tryCatch(length(suppressWarnings(system2("git", c("status", "--porcelain", "--", "."),
+                                                    stdout = TRUE, stderr = FALSE))) > 0,
+                    error = function(e) NA)
+  list(commit = if (length(commit)) commit[1] else NA, dirty = dirty)
+}
+package_versions <- function(pkgs = c("yaml", "jsonlite", "ggplot2"))
+  as.list(setNames(vapply(pkgs, function(p) tryCatch(as.character(packageVersion(p)), error = function(e) NA_character_), ""), pkgs))
+
+outputs_digest <- function(run_dir, stage) {
+  f <- sort(list.files(file.path(run_dir, stage$dir), full.names = TRUE))
+  f <- f[basename(f) != "validation.json"]
+  as.list(setNames(md5(f), basename(f)))
+}
+
+# ---- structural output check (harness, independent of the stage validator) --
+check_outputs <- function(run_dir, stage) {
+  errs <- character()
+  for (fname in names(stage$outputs)) {
+    p <- file.path(run_dir, stage$dir, fname)
+    if (!file.exists(p) || file.size(p) == 0) { errs <- c(errs, sprintf("%s missing or empty", fname)); next }
+    cols <- unlist(stage$outputs[[fname]])
+    if (length(cols)) {
+      got <- names(read.csv(p, nrows = 1, check.names = FALSE))
+      if (!identical(got, cols)) errs <- c(errs, sprintf("%s columns [%s] != contract [%s]", fname,
+                                                          paste(got, collapse = ","), paste(cols, collapse = ",")))
+    } else if (grepl("\\.json$", fname)) {
+      if (inherits(try(fromJSON(p), silent = TRUE), "try-error")) errs <- c(errs, sprintf("%s is not valid JSON", fname))
+    }
+  }
+  errs
+}
+
+# ---- validation result check: exit code alone is never enough --------------
+check_validation <- function(run_dir, stage, nonce, exit_code) {
+  p <- file.path(run_dir, stage$dir, "validation.json")
+  errs <- character()
+  if (exit_code != 0) errs <- c(errs, sprintf("validator exit code %d", exit_code))
+  if (!file.exists(p)) return(c(errs, "validation.json missing"))
+  v <- tryCatch(fromJSON(p, simplifyVector = FALSE), error = function(e) NULL)
+  if (is.null(v)) return(c(errs, "validation.json is not valid JSON"))
+  if (!identical(v$stage, stage$name)) errs <- c(errs, "validation.json belongs to another stage")
+  if (!identical(v$nonce, nonce)) errs <- c(errs, "validation.json is stale (nonce mismatch)")
+  checks <- v$checks
+  if (!length(checks)) return(c(errs, "validation.json has no checks"))
+  ids <- vapply(checks, function(k) k$id %||% "", "")
+  ok  <- vapply(checks, function(k) isTRUE(k$passed), TRUE)
+  if (!isTRUE(v$passed)) errs <- c(errs, "verdict is not passed")
+  if (isTRUE(v$passed) && !all(ok)) errs <- c(errs, "verdict passed contradicts failing checks")
+  if (any(!ok)) errs <- c(errs, paste("failed checks:", paste(ids[!ok], collapse = ", ")))
+  missing <- setdiff(unlist(stage$required_checks), ids)
+  if (length(missing)) errs <- c(errs, paste("required checks absent:", paste(missing, collapse = ", ")))
+  errs
+}

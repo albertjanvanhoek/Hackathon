@@ -59,6 +59,7 @@ model:
   generation_interval:
     mean: 5.0
     sd: 2.0
+  completeness_drift_threshold: 0.1
 checkpoints:
 - clean
 - model

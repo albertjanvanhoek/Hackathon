@@ -1,0 +1,26 @@
+name: epi-pipeline
+on:
+  push:
+    paths: ["epi-pipeline/**", ".github/workflows/epi-pipeline.yml"]
+  pull_request:
+    paths: ["epi-pipeline/**", ".github/workflows/epi-pipeline.yml"]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: epi-pipeline
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-pandoc@v2
+      - name: Install R packages
+        run: Rscript -e 'install.packages(c("yaml", "jsonlite", "ggplot2"))'
+      - name: Skill standard
+        run: Rscript framework/lint_skills.R
+      - name: Adversarial probes
+        run: Rscript tests/run_adversarial.R
+      - name: Evaluation against accepted baseline
+        run: Rscript evals/score.R --label="CI ${{ github.sha }}"

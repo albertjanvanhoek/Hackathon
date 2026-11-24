@@ -35,10 +35,11 @@ model:
   method: loglinear_quasipoisson     # growth rate from log-linear fit to daily counts
   right_truncation_days: 7           # drop most recent days (reporting delay)
   fit_window: auto                   # or ["YYYY-MM-DD", "YYYY-MM-DD"]
-  generation_interval:               # gamma distribution, days
+  generation_interval:               # gamma distribution, days; state the literature source
     mean: 5.0
     sd: 2.0
+  completeness_drift_threshold: 0.10 # flag if share with onset date changes >= 10 points in window
 
-# Stages after which the pipeline pauses for human review.
-# Approve with:  Rscript run_pipeline.R <spec> --approve=clean,model
+# Stages after which the run pauses for human review.
+# A human approves with framework/approve.R; then: Rscript run_pipeline.R --resume <run_dir>
 checkpoints: [clean, model]

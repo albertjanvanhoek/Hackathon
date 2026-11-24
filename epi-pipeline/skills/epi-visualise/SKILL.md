@@ -1,26 +1,46 @@
 ---
 name: epi-visualise
-description: Draw a weekly epicurve with incomplete recent weeks marked and a growth-fit plot (observed daily counts, fitted curve, fit window) in R with ggplot2. Use as stage 4 of epi-pipeline or when an epicurve is needed.
+description: Draw a weekly epicurve (incomplete recent weeks marked) and a growth-fit plot in R with ggplot2, each from a data file written first so the plotted numbers can be checked. Stage 4 of epi-pipeline.
+stage: visualise
 ---
 
 # epi-visualise
 
-**Run:** `Rscript skills/epi-visualise/scripts/run.R <spec.yaml> <run_dir>`
-**Validate:** `Rscript skills/epi-visualise/scripts/validate.R <spec.yaml> <run_dir>`
-**Reads** `02_analyse/*`, `03_model/*`. **Writes** `04_visualise/epicurve.png`,
-`growth_fit.png`, `figures.json`.
+**Run:** `Rscript skills/epi-visualise/scripts/run.R <spec.yaml> <run_dir>` (normally called by the harness)
 
-## Conventions
+## Purpose
+Show the time course and the model fit in two standard figures.
 
-- Epicurve by **onset** date in ISO weeks; weeks affected by reporting delay are shown
-  in a lighter colour with a legend, never left unmarked.
-- Title states n; subtitle states pathogen and data cutoff.
-- Growth plot: points used in the fit are filled, truncated ones open; the subtitle
-  carries the estimates exactly as in `estimates.csv`.
-- `figures.json` records what each figure plots; the validator checks that every
-  figure shows all cases with onset. A figure that disagrees with the data fails.
+## Claims this output supports
+The epicurve shows recorded cases **with a known onset date** per ISO week; weeks affected by
+reporting delay are marked as incomplete. It must not be used to claim that the last weeks
+show a decline, nor that cases without an onset date follow the same curve.
+
+## Inputs and outputs
+See `contracts.yaml` → `visualise`. `epicurve_data.csv` is the exact data drawn in `epicurve.png`.
+
+## Method
+- Epicurve: bars per ISO week of onset, lighter colour for weeks that overlap the truncated
+  period; title states n with onset date, subtitle pathogen and data cutoff.
+- Growth plot: daily counts (filled = in fit, open = excluded), fitted curve and interval,
+  estimates in the subtitle taken from `estimates.csv`.
+
+## Assumptions
+- None beyond those of the upstream stages.
+
+## Validator
+- `png_valid`: both files are PNGs (signature and header) of at least 600×300 pixels.
+- `plotted_data_recomputed`: `epicurve_data.csv` equals the weekly incidence with the expected
+  incomplete-week status; growth plot data equal the daily incidence.
+- `all_cases_plotted`: every figure plots all cases with an onset date.
+
+## Failure probes
+- `visualise_garbage_png`: replaces the figures with text files; must fail.
+
+## Decisions
+- Agent may: nothing; the figures are fully determined.
+- Human decides: figure conventions for the organisation (via a change to this skill).
 
 ## Upgrade path
-
-Epicurve stratified by district or age band; maps. Add figures, register them in
-`figures.json`, keep the existing two.
+Stratified epicurves (district, age band), maps. Register new figures in `figures.json`
+with their own data file.

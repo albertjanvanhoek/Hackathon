@@ -1,49 +1,52 @@
 ---
 name: epi-pipeline
-description: Run an end-to-end outbreak analysis (clean, analyse, model, visualise, report) on a linelist in R, with validators, human checkpoints and a provenance log. Use when asked to analyse outbreak or surveillance case data, estimate growth rate or R, or improve the pipeline against its evaluation set.
+description: Run an end-to-end outbreak analysis (clean, analyse, model, visualise, report) on a linelist in R through a harness that validates every stage, pauses for human approval and records provenance. Use when asked to analyse outbreak or surveillance case data, estimate growth rate or R, or improve the pipeline against its evaluation set.
+role: orchestrator
 ---
 
 # Epi pipeline (orchestrator)
 
-You coordinate five stage skills (`epi-clean`, `epi-analyse`, `epi-model`,
-`epi-visualise`, `epi-report`). You do not do the analysis yourself in free-form
-code: the deterministic scripts do the computing, you decide, check and explain.
-The deliverable is a reproducible run folder (spec, outputs, log, report), not an answer in chat.
+You coordinate five stage skills through the harness `run_pipeline.R`. The scripts compute;
+you prepare the spec, interpret harness statuses, explain checkpoints to the human and
+improve stages. The deliverable is a run folder (manifest, input snapshot, stage outputs,
+validations, log, report), never an answer you wrote yourself.
 
-Work from the `epi-pipeline/` folder. Contracts between stages: `CONTRACTS.md`.
+Work from the `epi-pipeline/` folder. Read `framework/TOOL_POLICY.md` once per session:
+it lists the commands you may run and the ones that are human-only.
 
 ## Mode 1: analyse a dataset
 
-1. **Inspect, never modify.** Read the header and ~20 rows of the raw file. Never
-   edit, overwrite or move raw data; the runner checksums it and fails if it changes.
-2. **Write the spec.** Copy `specs/example_outbreak.yaml` to `specs/<analysis_id>.yaml`
-   and adapt: column mapping, date formats seen, district reference list, sex codes,
-   cutoff date, generation interval for this pathogen (state its source).
-   Show the spec to the human and get confirmation before running.
-3. **Run:** `Rscript run_pipeline.R specs/<id>.yaml`
-4. **At a checkpoint** (exit code 2) read `<run_dir>/CHECKPOINT.md` and the files it
-   lists. Summarise for the human in a few lines: counts, largest flag categories,
-   anything surprising. Only the human approves; then rerun with `--approve=<stages>`.
-5. **On a failed validator** (exit code 1) read `<stage_dir>/validation.json`.
-   Fix the cause in the **spec** (mapping, formats, reference lists) or report that the
-   stage cannot handle this data yet. Never edit a validator to make it pass, never
-   hand-edit outputs.
-6. **Deliver** `05_report/report.md` (and `.html`) plus the run folder path. Repeat the
-   key finding and the limitations; do not add claims that are not in the report.
+1. **Inspect, read-only.** Header and ~20 rows of the raw file. Never write to `data/raw/`.
+2. **Draft the spec** from `specs/example_outbreak.yaml` into `specs/<analysis_id>.yaml`:
+   column mapping, date formats seen, reference lists, cutoff date, generation interval
+   for this pathogen **with its literature source**. Show it to the human; run only after confirmation.
+3. **Run:** `Rscript run_pipeline.R specs/<id>.yaml`. The harness checks the spec first.
+4. **Act on the exit status:**
+
+| Exit | Status | What you do |
+|---|---|---|
+| 0 | completed | present the report (step 6) |
+| 2 | paused | read `<run_dir>/CHECKPOINT.md` and the files it lists; summarise for the human (counts, largest flag categories, the completeness diagnostic, anything surprising). Ask the human to approve in their own terminal with the command shown. **You never run `approve.R`.** After they confirm, run `--resume <run_dir>`. |
+| 1 | failed | read the `details` in `run_status.json` and the stage's `validation.json`. Fix the cause in the **spec**, or report that the stage cannot handle this data. Never edit validators, outputs or the run folder. Start a new run. |
+| 3 | integrity_failure | stop. Something changed inputs, code or validated outputs during the run. Report it to the human; do not retry until they have looked. |
+| 4 | invalid spec / usage | fix the spec as the error message says. |
+
+5. **Resume refuses** if anything changed after the checkpoint (data, spec, code, outputs).
+   That is intended: start a new run and have it reviewed again.
+6. **Present** the key finding exactly as in `05_report/results.json` (`headline`,
+   `interpretation`), then the caveats. State the estimand. Do not upgrade "recorded cases
+   with a known onset date are increasing" to "the outbreak is growing". If the verdict is
+   `uncertain_observation`, say that the trend may reflect reporting, not transmission.
 
 ## Mode 2: improve the pipeline
 
-1. `Rscript evals/score.R --label="baseline"` and read `evals/scoreboard.md`.
-2. Pick **one** failing cell. Find the cause in the responsible stage's `run.R`.
-3. Change only that stage; keep its contract (`CONTRACTS.md`). Rerun the stage's
-   validator on an example run, then `Rscript evals/score.R --label="<what changed>"`.
-4. Exit code 1 means a regression: something that passed now fails. Revert or fix
-   before anything else.
-5. When you find a new kind of data problem in real data, add it to `evals/simulate.R`
-   as a planted error first, so the scoreboard measures it.
-
-## Never
-
-- send row-level data outside the run folder or into the report
-- skip a checkpoint because it is slow
-- change `CONTRACTS.md` on your own; that is a team decision
+1. `Rscript framework/lint_skills.R`, `Rscript tests/run_adversarial.R`, `Rscript evals/score.R`.
+2. Pick **one** failing criterion or probe. Change only that stage's `run.R` (and its
+   `SKILL.md`), on a branch. Keep the contract in `contracts.yaml`.
+3. Rerun all three commands. `evals/score.R` exits 1 if a criterion that passes in the
+   accepted baseline now fails, if a required case or criterion is missing, or if any
+   pipeline run fails. Fix that before anything else.
+4. If you need a validator, contract or test change, propose it to the human; you cannot make it.
+5. New kind of data problem found? Propose a planted error for `evals/simulate.R` and a
+   probe for `tests/adversarial/probes.R` so it is measured from now on.
+6. Only a human promotes a new baseline (`evals/score.R --promote --by "Name"`).

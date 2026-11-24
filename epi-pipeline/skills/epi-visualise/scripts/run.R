@@ -1,5 +1,7 @@
 #!/usr/bin/env Rscript
-# epi-visualise: incidence + model -> 04_visualise/{epicurve.png, growth_fit.png, figures.json}
+# epi-visualise: incidence + model -> 04_visualise/{epicurve.png, epicurve_data.csv, growth_fit.png, figures.json}
+# Each figure is drawn from a data file that is written first, so the validator can check
+# the plotted numbers against upstream data instead of trusting metadata.
 suppressPackageStartupMessages({ library(yaml); library(jsonlite); library(ggplot2) })
 args <- commandArgs(trailingOnly = TRUE)
 spec <- read_yaml(args[1]); run_dir <- args[2]
@@ -17,11 +19,13 @@ theme_set(theme_minimal(base_size = 12) +
 bar_col <- "#2C6E91"; fit_col <- "#C0502E"; grey <- "grey55"
 
 weekly$status <- ifelse(weekly$week_start + 6 >= trunc_start, "incomplete (reporting delay)", "complete")
+write.csv(transform(weekly, week_start = format(week_start)), file.path(out, "epicurve_data.csv"), row.names = FALSE)
+weekly <- read.csv(file.path(out, "epicurve_data.csv")); weekly$week_start <- as.Date(weekly$week_start)
 p1 <- ggplot(weekly, aes(week_start + 3, cases, fill = status)) +
   geom_col(width = 6.3) +
   scale_fill_manual(values = c(complete = bar_col, `incomplete (reporting delay)` = "#9DBFD3"), name = NULL) +
   scale_x_date(breaks = weekly$week_start + 3, labels = weekly$iso_week) +
-  labs(title = sprintf("Cases by week of symptom onset (n = %d)", sum(weekly$cases)),
+  labs(title = sprintf("Recorded cases by week of symptom onset (n = %d with onset date)", sum(weekly$cases)),
        subtitle = sprintf("%s, data to %s", spec$analysis$disease, format(cutoff)),
        x = "ISO week of onset", y = "Cases") +
   theme(axis.text.x = element_text(angle = 45, hjust = 1), legend.position = "bottom",
@@ -47,7 +51,7 @@ ggsave(file.path(out, "growth_fit.png"), p2, width = 8, height = 4.5, dpi = 150,
 
 write_json(list(
   list(file = "epicurve.png", title = "Cases by week of symptom onset",
-       source = "02_analyse/incidence_weekly.csv", total_plotted = sum(weekly$cases)),
+       source = "04_visualise/epicurve_data.csv", total_plotted = sum(weekly$cases)),
   list(file = "growth_fit.png", title = "Daily cases with fitted exponential growth",
        source = "03_model/model_fit.csv", total_plotted = sum(mf$observed))),
   file.path(out, "figures.json"), auto_unbox = TRUE, pretty = TRUE)

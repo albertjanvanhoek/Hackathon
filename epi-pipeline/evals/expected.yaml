@@ -1,0 +1,11 @@
+# The required evaluation set: every case and every criterion listed here must be scored.
+# A missing case or criterion fails evals/score.R. Changing this file is a team decision.
+cleaning: &cleaning [pipeline_completes, case_count_exact, onset_dates_correct, bad_onsets_removed,
+                     sex_correct, age_correct, district_correct]
+cases:
+  clean_growth:       [*cleaning, growth_rate_in_ci, growth_rate_close, R_in_ci, no_false_drift, verdict_matches_truth]
+  messy_growth:       [*cleaning, growth_rate_in_ci, growth_rate_close, R_in_ci, no_false_drift, verdict_matches_truth]
+  overdispersed_slow: [*cleaning, growth_rate_in_ci, growth_rate_close, R_in_ci, no_false_drift, verdict_matches_truth]
+  declining:          [*cleaning, growth_rate_in_ci, growth_rate_close, R_in_ci, no_false_drift, verdict_matches_truth]
+  # growth among onset-dated cases is not identifiable here; only the verdict and the diagnostic are scored
+  completeness_drift: [*cleaning, drift_flagged, verdict_matches_truth]

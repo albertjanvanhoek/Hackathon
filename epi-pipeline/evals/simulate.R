@@ -10,7 +10,8 @@ districts <- unlist(template$reference$districts)
 gi <- template$model$generation_interval
 R_from_r <- function(r) (1 + r * gi$sd^2 / gi$mean)^(gi$mean^2 / gi$sd^2)
 
-simulate_case <- function(name, seed, r, lambda0, days, nb_size = Inf, err, start = as.Date("2026-01-05")) {
+simulate_case <- function(name, seed, r, lambda0, days, nb_size = Inf, err, start = as.Date("2026-01-05"),
+                          onset_completeness = NULL) {   # c(from, to): share with onset date rises over report time
   set.seed(seed)
   t <- 0:(days - 1)
   mu <- lambda0 * exp(r * t)
@@ -44,7 +45,12 @@ simulate_case <- function(name, seed, r, lambda0, days, nb_size = Inf, err, star
   raw$onset[i] <- mapply(function(d, ff) format(d, ff), truth$date_onset[i], f)
   i <- pick(err$date_format); raw$reported[i] <- format(truth$date_report[i], "%d/%m/%Y")
   # missing onset (not recoverable)
-  miss <- pick(err$missing_onset); raw$onset[miss] <- ""; expected$date_onset[miss] <- ""
+  miss <- pick(err$missing_onset)
+  if (!is.null(onset_completeness)) {     # observation process changes over time: not a data error
+    p_with <- onset_completeness[1] + diff(onset_completeness) * as.numeric(truth$date_report - start) / (days - 1)
+    miss <- union(miss, which(runif(n) > p_with))
+  }
+  raw$onset[miss] <- ""; expected$date_onset[miss] <- ""
   # year typos in onset (must be detected and set to missing)
   corrupt <- setdiff(pick(err$year_typo), miss)
   raw$onset[corrupt] <- vapply(corrupt, function(k) {
@@ -84,7 +90,9 @@ simulate_case <- function(name, seed, r, lambda0, days, nb_size = Inf, err, star
                   days = days, nb_size = if (is.finite(nb_size)) nb_size else "poisson",
                   cutoff_date = format(cutoff), n_cases = n, n_raw_rows = nrow(raw),
                   n_duplicates = length(dup), n_onset_corrupted = length(corrupt),
-                  n_onset_missing = length(miss), errors = err),
+                  n_onset_missing = length(miss), errors = err,
+                  completeness_drift = !is.null(onset_completeness),
+                  onset_completeness = if (is.null(onset_completeness)) "stable" else onset_completeness),
              file.path(dir, "truth.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA)
   s <- template
   s$analysis$id <- name
@@ -104,10 +112,13 @@ simulate_case("clean_growth",       11, r = 0.07,  lambda0 = 2,  days = 45, err 
 simulate_case("messy_growth",       12, r = 0.09,  lambda0 = 1,  days = 45, err = heavy)
 simulate_case("overdispersed_slow", 13, r = 0.03,  lambda0 = 8,  days = 60, nb_size = 5, err = medium)
 simulate_case("declining",          14, r = -0.05, lambda0 = 60, days = 50, err = medium)
+# constant true incidence; only the share of cases with an onset date rises (25% -> 100%)
+simulate_case("completeness_drift", 15, r = 0,     lambda0 = 20, days = 50, err = light,
+              onset_completeness = c(0.25, 1))
 
 # the worked example used by specs/example_outbreak.yaml
 ex <- simulate_case("example", 1, r = 0.08, lambda0 = 1, days = 50, err = medium)
 dir.create("data/raw", recursive = TRUE, showWarnings = FALSE)
 invisible(file.copy(ex, "data/raw/example_linelist.csv", overwrite = TRUE))
 unlink("evals/cases/example", recursive = TRUE)
-cat("Simulated 4 evaluation cases and data/raw/example_linelist.csv\n")
+cat("Simulated 5 evaluation cases and data/raw/example_linelist.csv\n")

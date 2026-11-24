@@ -1,0 +1,42 @@
+{
+  "_comment": "Example for Claude Code. Copy to <repo>/.claude/settings.json and adjust paths if epi-pipeline is not at the repo root. Deny rules are the first line of defence, the hook the second, harness integrity checks the third. OS-level read-only permissions are the only layer that prevents writes outright.",
+  "permissions": {
+    "allow": [
+      "Bash(Rscript run_pipeline.R:*)",
+      "Bash(Rscript evals/score.R)",
+      "Bash(Rscript evals/score.R --label:*)",
+      "Bash(Rscript evals/simulate.R)",
+      "Bash(Rscript evals/calibration.R:*)",
+      "Bash(Rscript tests/run_adversarial.R:*)",
+      "Bash(Rscript framework/lint_skills.R)"
+    ],
+    "deny": [
+      "Bash(Rscript framework/approve.R:*)",
+      "Bash(Rscript evals/score.R --promote:*)",
+      "Bash(chmod:*)",
+      "Edit(epi-pipeline/data/raw/**)",
+      "Edit(epi-pipeline/outputs/**)",
+      "Edit(epi-pipeline/evals/cases/**)",
+      "Edit(epi-pipeline/evals/baseline.json)",
+      "Edit(epi-pipeline/framework/**)",
+      "Edit(epi-pipeline/contracts.yaml)",
+      "Edit(epi-pipeline/run_pipeline.R)",
+      "Edit(epi-pipeline/skills/*/scripts/validate.R)",
+      "Edit(epi-pipeline/tests/**)",
+      "Write(epi-pipeline/data/raw/**)",
+      "Write(epi-pipeline/outputs/**)",
+      "Write(epi-pipeline/evals/cases/**)",
+      "Write(epi-pipeline/framework/**)",
+      "Write(epi-pipeline/skills/*/scripts/validate.R)",
+      "Write(epi-pipeline/tests/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash",
+        "hooks": [ { "type": "command", "command": "python3 epi-pipeline/framework/guardrails/protect_paths.py" } ]
+      }
+    ]
+  }
+}

@@ -22,5 +22,7 @@
     "age_text": 0.15,
     "age_invalid": 0.015,
     "duplicate": 0.06
-  }
+  },
+  "completeness_drift": false,
+  "onset_completeness": "stable"
 }

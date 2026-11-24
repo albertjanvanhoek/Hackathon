@@ -1,39 +1,62 @@
 ---
 name: epi-clean
-description: Clean a raw outbreak linelist in R into a standard case table (dedupe, parse mixed date formats, standardise sex/age/district) with row-level flags of every change. Use as stage 1 of epi-pipeline or whenever a linelist needs cleaning.
+description: Clean a raw outbreak linelist in R into a standard case table (dedupe, parse mixed date formats, standardise sex/age/district), with a complete ledger of every transformation and a short list of anomalies for human review. Stage 1 of epi-pipeline.
+stage: clean
 ---
 
 # epi-clean
 
-**Run:** `Rscript skills/epi-clean/scripts/run.R <spec.yaml> <run_dir>`
-**Validate:** `Rscript skills/epi-clean/scripts/validate.R <spec.yaml> <run_dir>`
-**Reads** `spec$data$raw_path` (read-only). **Writes** `01_clean/clean.csv`, `flags.csv`,
-`cleaning_report.json` (see `CONTRACTS.md`).
+**Run:** `Rscript skills/epi-clean/scripts/run.R <spec.yaml> <run_dir>` (normally called by the harness)
 
-## What it does (in this order)
+## Purpose
+Turn a messy linelist into one row per case with standard codes, without losing track of
+what was changed and why.
 
-1. Maps raw column names to standard names via `spec$data$columns`.
-2. Normalises case ids (trim, upper case); rows without id are excluded and flagged.
-3. Removes duplicates by case id, keeps the first; flags *conflicting* duplicates
-   (same id, different values) separately — those need a human look.
-4. Parses dates with the formats in `spec$data$date_formats`, strictly (round-trip check);
-   onset outside `[plausible_onset_min, cutoff_date]` is set to missing and flagged.
-   Report before onset is flagged but kept.
-5. Maps sex codes via `spec$reference$sex_codes`; unknown codes → `unknown`.
-6. Parses ages like `34`, `34y`, `34 years`; negative or > `age_max` → missing.
-7. Matches districts to `spec$reference$districts`, case-insensitive, then fuzzy within
-   `district_max_edit_distance` if the nearest match is unique.
+## Claims this output supports
+`clean.csv` is the spec's interpretation of the raw file: one row per unique normalised case
+id, values mapped by the rules below. It must not be used to claim that the data are
+correct: duplicates are detected by case id only, and values are standardised, not verified.
+A missing onset date means "unknown or implausible", not "no symptoms".
 
-Every change is a row in `flags.csv`. Silent corrections are a bug.
+## Inputs and outputs
+See `contracts.yaml` → `clean`. Reads the run's read-only raw snapshot via `spec$data$raw_path`.
+`ledger.csv` holds every transformation (original value, new value, rule, source row);
+`flags.csv` holds only anomalies that need a decision.
 
-## Judgement calls for the agent
+## Method
+1. Map raw columns to standard names (`spec$data$columns`).
+2. Normalise case ids (trim, upper case); rows without id are excluded.
+3. Remove duplicates by normalised id, keep the first; flag duplicates with conflicting values.
+4. Parse dates strictly with `spec$data$date_formats` in order (round-trip check); onset or
+   report outside `[plausible_onset_min, cutoff_date]` becomes missing and is flagged.
+5. Map sex codes (`reference$sex_codes`); unknown codes become `unknown` and are flagged.
+6. Parse ages (`34`, `34y`, `34 years`); negative or above `age_max` becomes missing.
+7. Match districts case-insensitively, then fuzzily within `district_max_edit_distance`
+   when the nearest match is unique.
 
-- Ambiguous date formats (`03/04/2026`): the spec order decides. If the source country
-  uses month-first, change the order in the spec, not the code.
-- Many conflicting duplicates usually mean the id is not unique per case (e.g. per
-  sample). Stop and ask.
+## Assumptions
+- The case id identifies a case, not a sample or a visit (checked indirectly: many
+  conflicting duplicates are flagged for review).
+- The order of `date_formats` resolves ambiguous dates such as `03/04/2026` (not testable here).
+
+## Validator
+Recomputes from the raw snapshot, never from `cleaning_report.json`:
+- `columns_match_contract`: column names and order.
+- `raw_rows_reconciled`: raw rows (counted from the file) = clean + duplicates + rows without id, each removal in the ledger.
+- `case_ids_match_raw`: clean ids are exactly the unique normalised raw ids.
+- `onset_in_range`: all dates ISO and inside the plausible range.
+- `codes_standard`: sex, district and age within their domains.
+- `ledger_covers_changes`: every value that differs from its raw string has a ledger entry with that result.
+
+## Failure probes
+- `clean_drop_case`: deletes a case and adjusts the stage's own counts; must fail.
+- `clean_silent_normalisation`: removes ledger entries; must fail.
+
+## Decisions
+- Agent may: adjust column mapping, date format order and reference lists in the spec.
+- Human decides: whether flagged anomalies (conflicting duplicates, implausible dates,
+  unknown districts) are acceptable, at the `clean` checkpoint.
 
 ## Upgrade path
-
-`cleanepi` (Epiverse-TRACE) for richer date and dictionary handling; `linelist` for
-tagging and validating standard variables. Keep the output contract.
+`cleanepi` (Epiverse-TRACE) for richer date and dictionary handling; `linelist` for tagging
+standard variables. Keep `clean.csv`, `ledger.csv` and `flags.csv` as they are.

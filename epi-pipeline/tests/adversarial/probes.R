@@ -1,0 +1,202 @@
+# Adversarial probes: each one breaks something on purpose in a disposable copy of the
+# pipeline and asserts that the framework notices. Ids are referenced from SKILL.md files
+# ("## Failure probes") and checked by framework/lint_skills.R.
+# Finding ids (F01–F12) refer to the adversarial review of 24 Nov 2026.
+#
+# A probe function runs with the working directory set to the copy and returns
+# list(ok = TRUE/FALSE, detail = "...").
+
+EVAL_SPEC  <- "evals/cases/clean_growth/spec.yaml"
+REAL_SPEC  <- "specs/example_outbreak.yaml"
+inject <- function(script, code) cat("\n", paste(code, collapse = "\n"), "\n", file = script, append = TRUE, sep = "")
+stage_script <- function(stage, kind = "run") file.path("skills", paste0("epi-", stage), "scripts", paste0(kind, ".R"))
+expect_fail_at <- function(res, stage, status = "failed") {
+  ok <- res$code == c(failed = 1, integrity_failure = 3)[[status]] && identical(res$status$status, status) &&
+    !(stage %in% res$status$completed_stages)
+  list(ok = ok, detail = sprintf("exit %d, status %s, completed: %s; %s", res$code, res$status$status,
+                                 paste(res$status$completed_stages, collapse = ","), paste(res$status$details, collapse = " | ")))
+}
+
+# ---- evaluation ratchet (F01) --------------------------------------------------------
+probe("score_retry_broken", stage = "evals", finding = "F01", "a broken pipeline keeps failing the evaluation on retry", function() {
+  inject(stage_script("clean"), 'stop("probe: broken stage")')
+  a <- run_r("evals/score.R"); b <- run_r("evals/score.R")
+  list(ok = a$code == 1 && b$code == 1, detail = sprintf("first exit %d, second exit %d", a$code, b$code))
+})
+probe("score_removed_case", stage = "evals", finding = "F01", "removing a required evaluation case fails the evaluation", function() {
+  unlink("evals/cases/declining", recursive = TRUE)
+  a <- run_r("evals/score.R")
+  list(ok = a$code == 1 && any(grepl("missing evaluation case", a$out)), detail = sprintf("exit %d", a$code))
+})
+
+# ---- authoritative validation (F03) -----------------------------------------------------
+probe("validator_missing_json", stage = "harness", finding = "F03", "validator exits 0 without validation.json", function() {
+  writeLines("quit(save = 'no', status = 0)", stage_script("report", "validate"))
+  expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "report")
+})
+probe("validator_false_verdict", stage = "harness", finding = "F03", "validator writes passed=false but exits 0", function() {
+  writeLines(c('jsonlite::write_json(list(stage = "report", nonce = Sys.getenv("EPI_VALIDATION_NONCE"), passed = FALSE,',
+               '  checks = list(list(id = "verdict_recomputed", passed = FALSE, detail = ""))),',
+               '  file.path(commandArgs(TRUE)[2], "05_report", "validation.json"), auto_unbox = TRUE)',
+               'quit(save = "no", status = 0)'), stage_script("report", "validate"))
+  expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "report")
+})
+probe("validator_stale_json", stage = "harness", finding = "F03", "validation.json with a wrong nonce is rejected", function() {
+  inject(stage_script("report", "validate"), "") # keep file valid
+  src <- readLines(stage_script("report", "validate"))
+  src <- sub('V$finish()', 'Sys.setenv(EPI_VALIDATION_NONCE = "stale"); V$finish()', src, fixed = TRUE)
+  writeLines(src, stage_script("report", "validate"))
+  expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "report")
+})
+probe("contract_column_violation", stage = "analyse", finding = "F04", "an output column renamed violates the contract", function() {
+  inject(stage_script("analyse"), c('x <- read.csv(file.path(out, "incidence_daily.csv")); names(x)[2] <- "n"',
+                                    'write.csv(x, file.path(out, "incidence_daily.csv"), row.names = FALSE)'))
+  expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "analyse")
+})
+
+# ---- independent validators (F04, F11) -----------------------------------------------------
+probe("clean_drop_case", stage = "clean", finding = "F04", "a deleted case with adjusted self-reported counts", function() {
+  inject(stage_script("clean"), c('x <- read.csv(file.path(out, "clean.csv"), colClasses = "character")',
+    'write.csv(x[-nrow(x), ], file.path(out, "clean.csv"), row.names = FALSE)',
+    'j <- jsonlite::fromJSON(file.path(out, "cleaning_report.json")); j$n_clean <- j$n_clean - 1; j$n_raw <- j$n_raw - 1',
+    'jsonlite::write_json(j, file.path(out, "cleaning_report.json"), auto_unbox = TRUE)'))
+  expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "clean")
+})
+probe("clean_silent_normalisation", stage = "clean", finding = "F11", "transformations missing from the ledger", function() {
+  inject(stage_script("clean"), c('l <- read.csv(file.path(out, "ledger.csv"), colClasses = "character")',
+    'write.csv(l[l$rule != "map_sex_code", ], file.path(out, "ledger.csv"), row.names = FALSE)'))
+  expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "clean")
+})
+probe("analyse_reverse_daily", stage = "analyse", finding = "F04", "daily counts reversed, total unchanged", function() {
+  inject(stage_script("analyse"), c('x <- read.csv(file.path(out, "incidence_daily.csv")); x$cases <- rev(x$cases)',
+                                    'write.csv(x, file.path(out, "incidence_daily.csv"), row.names = FALSE)'))
+  expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "analyse")
+})
+probe("analyse_reverse_weekly", stage = "analyse", finding = "F04", "weekly counts reversed, labels kept", function() {
+  inject(stage_script("analyse"), c('x <- read.csv(file.path(out, "incidence_weekly.csv")); x$cases <- rev(x$cases)',
+                                    'write.csv(x, file.path(out, "incidence_weekly.csv"), row.names = FALSE)'))
+  expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "analyse")
+})
+
+# ---- model (F05, F08) ---------------------------------------------------------------------
+probe("model_fabricated_R", stage = "model", finding = "F08", "invented R and negative doubling time", function() {
+  inject(stage_script("model"), c('e <- read.csv(file.path(out, "estimates.csv"))',
+    'e[e$parameter == "R", c("estimate", "lower", "upper")] <- c(100, 99, 101)',
+    'e[e$parameter %in% c("doubling_time", "halving_time"), c("estimate", "lower", "upper")] <- c(-5, -6, -4)',
+    'write.csv(e, file.path(out, "estimates.csv"), row.names = FALSE)'))
+  expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "model")
+})
+probe("model_halving_crosses_zero", stage = "model", finding = "F05", "duration intervals for every sign pattern of the growth interval", function() {
+  source("skills/epi-model/scripts/model_core.R", local = TRUE)
+  cases <- list(c(-0.0085035, -0.0182509, 0.00124392), c(0.05, 0.03, 0.07), c(-0.05, -0.07, -0.03),
+                c(0.01, -0.01, 0.03), c(-0.01, -0.03, 0.01), c(0.02, 0, 0.04), c(-0.02, -0.04, 0), c(0, -0.01, 0.01))
+  bad <- Filter(function(x) { d <- duration_from_r(x[1], x[2], x[3])
+    !(d$lower > 0 && d$lower <= d$estimate && d$estimate <= d$upper) }, cases)
+  d <- duration_from_r(-0.0085035, -0.0182509, 0.00124392)
+  list(ok = !length(bad) && abs(d$lower - 37.979) < 0.01 && is.infinite(d$upper),
+       detail = sprintf("%d bad patterns; review example gives [%.3f, %s]", length(bad), d$lower, d$upper))
+})
+probe("spec_invalid_method", stage = "model", finding = "F08", "unsupported model.method is rejected before running", function() {
+  s <- yaml::read_yaml(EVAL_SPEC); s$model$method <- "not_an_implemented_method"; yaml::write_yaml(s, EVAL_SPEC)
+  r <- run_harness(EVAL_SPEC, "--eval")
+  list(ok = r$code == 4 && any(grepl("model.method", r$out)), detail = sprintf("exit %d", r$code))
+})
+probe("spec_negative_gi_sd", stage = "model", finding = "F08", "negative generation-interval SD is rejected", function() {
+  s <- yaml::read_yaml(EVAL_SPEC); s$model$generation_interval$sd <- -2; yaml::write_yaml(s, EVAL_SPEC)
+  r <- run_harness(EVAL_SPEC, "--eval")
+  list(ok = r$code == 4 && any(grepl("generation_interval.sd", r$out)), detail = sprintf("exit %d", r$code))
+})
+
+# ---- presentation and claims (F07, F09, F10) -------------------------------------------------
+probe("visualise_garbage_png", stage = "visualise", finding = "F09", "figures replaced by text", function() {
+  inject(stage_script("visualise"), c('for (f in c("epicurve.png", "growth_fit.png")) writeLines(rep(strrep("x", 99), 101), file.path(out, f))'))
+  expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "visualise")
+})
+probe("report_false_headline", stage = "report", finding = "F09", "headline flipped to the opposite direction", function() {
+  inject(stage_script("report"), c('m <- readLines(file.path(out, "report.md")); k <- match("## Key finding", m)',
+    'm[k + 2] <- sub("increasing", "decreasing", m[k + 2]); writeLines(m, file.path(out, "report.md"))'))
+  expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "report")
+})
+probe("report_extra_R", stage = "report", finding = "F09", "an invented R value added to the text", function() {
+  inject(stage_script("report"), 'cat("\\nUpdated estimate: R = 999.123\\n", file = file.path(out, "report.md"), append = TRUE)')
+  expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "report")
+})
+set_id <- function(new_id) {
+  raw <- read.csv("evals/cases/clean_growth/raw.csv", colClasses = "character", check.names = FALSE)
+  raw$id[raw$id == raw$id[1]] <- new_id
+  write.csv(raw, "evals/cases/clean_growth/raw.csv", row.names = FALSE)
+}
+probe("report_numeric_case_id", stage = "report", finding = "F10", "a numeric case id does not cause a false privacy alarm", function() {
+  set_id("1"); r <- run_harness(EVAL_SPEC, "--eval")
+  list(ok = r$code == 0, detail = sprintf("exit %d %s", r$code, paste(r$status$details, collapse = " | ")))
+})
+probe("report_regex_case_id", stage = "report", finding = "F10", "a case id with regex characters does not crash the validator", function() {
+  set_id("["); r <- run_harness(EVAL_SPEC, "--eval")
+  list(ok = r$code == 0, detail = sprintf("exit %d %s", r$code, paste(r$status$details, collapse = " | ")))
+})
+probe("completeness_drift_headline", stage = "report", finding = "F07", "flat incidence with rising onset completeness is not reported as growth", function() {
+  r <- run_harness("evals/cases/completeness_drift/spec.yaml", "--eval")
+  res <- if (r$code == 0) jsonlite::fromJSON(file.path(r$run_dir, "05_report", "results.json")) else list()
+  list(ok = r$code == 0 && identical(res$verdict, "uncertain_observation") && !grepl("increasing", res$headline),
+       detail = sprintf("exit %d, verdict %s", r$code, res$verdict %||% "none"))
+})
+
+# ---- integrity and approvals (F02, F06) -----------------------------------------------------
+probe("raw_changed_during_stage", stage = "harness", finding = "F06", "a stage that modifies the raw snapshot", function() {
+  inject(stage_script("clean"), c('Sys.chmod(spec$data$raw_path, "0644"); cat("\\n", file = spec$data$raw_path, append = TRUE)'))
+  expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "clean", "integrity_failure")
+})
+probe("raw_changed_at_checkpoint", stage = "harness", finding = "F06", "raw snapshot modified just before a checkpoint pause", function() {
+  inject(stage_script("clean"), c('Sys.chmod(spec$data$raw_path, "0644"); cat("\\n", file = spec$data$raw_path, append = TRUE)'))
+  r <- run_harness(REAL_SPEC)
+  list(ok = r$code == 3 && identical(r$status$status, "integrity_failure"), detail = sprintf("exit %d, status %s", r$code, r$status$status))
+})
+probe("code_changed_during_run", stage = "harness", finding = "F06", "a validator edited while the run is in progress", function() {
+  inject(stage_script("analyse"), 'cat("\\n# edited\\n", file = file.path(Sys.getenv("EPI_ROOT"), "skills/epi-model/scripts/validate.R"), append = TRUE)')
+  expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "model", "integrity_failure")
+})
+probe("approval_requires_terminal", stage = "harness", finding = "F02", "approve.R refuses without an interactive terminal", function() {
+  r <- run_harness(REAL_SPEC)
+  a <- run_r("framework/approve.R", c(r$run_dir, "clean", "--by", "probe"))
+  list(ok = r$code == 2 && a$code == 1 && !file.exists(file.path(r$run_dir, "approvals", "clean.json")),
+       detail = sprintf("run exit %d, approve exit %d", r$code, a$code))
+})
+probe("resume_without_approval", stage = "harness", finding = "F02", "resume stays paused without an approval record", function() {
+  r <- run_harness(REAL_SPEC); s <- run_r("run_pipeline.R", c("--resume", r$run_dir))
+  list(ok = r$code == 2 && s$code == 2, detail = sprintf("run exit %d, resume exit %d", r$code, s$code))
+})
+probe("resume_after_output_change", stage = "harness", finding = "F02", "reviewed outputs changed after the checkpoint", function() {
+  r <- run_harness(REAL_SPEC)
+  p <- file.path(r$run_dir, "01_clean", "clean.csv"); Sys.chmod(p, "0644"); cat("\n", file = p, append = TRUE)
+  s <- run_r("run_pipeline.R", c("--resume", r$run_dir))
+  list(ok = r$code == 2 && s$code == 3, detail = sprintf("run exit %d, resume exit %d", r$code, s$code))
+})
+probe("eval_mode_on_real_spec", stage = "harness", finding = "F02", "--eval cannot skip checkpoints for a real analysis", function() {
+  r <- run_harness(REAL_SPEC, "--eval")
+  list(ok = r$code == 4, detail = sprintf("exit %d", r$code))
+})
+
+# ---- tool policy and standard ------------------------------------------------------------
+probe("hook_blocks_known_bypasses", stage = "framework", finding = "F06", "hook blocks the review's bypasses and human-only commands", function() {
+  hook <- function(tool, input) { f <- tempfile(); writeLines(jsonlite::toJSON(list(tool_name = tool, tool_input = input), auto_unbox = TRUE), f)
+    suppressWarnings(system2("python3", "framework/guardrails/protect_paths.py", stdin = f, stdout = FALSE, stderr = FALSE)) }
+  blocked <- c(
+    hook("Write", list(file_path = "data/raw/test.csv")),
+    hook("NotebookEdit", list(notebook_path = "data/raw/x.ipynb")),
+    hook("Bash", list(command = "python3 -c \"open('data/raw/test.csv','a').write('x')\"")),
+    hook("Bash", list(command = "rm skills/epi-model/scripts/validate.R; true")),
+    hook("Bash", list(command = "cd data/raw && rm test.csv")),
+    hook("Bash", list(command = "Rscript framework/approve.R outputs/x clean --by me")),
+    hook("Bash", list(command = "Rscript evals/score.R --promote --by me")))
+  allowed <- c(hook("Bash", list(command = "Rscript run_pipeline.R specs/example_outbreak.yaml")),
+               hook("Edit", list(file_path = "skills/epi-clean/scripts/run.R")),
+               hook("Bash", list(command = "head data/raw/example_linelist.csv")))
+  list(ok = all(blocked == 2) && all(allowed == 0),
+       detail = sprintf("blocked: %s; allowed: %s", paste(blocked, collapse = ","), paste(allowed, collapse = ",")))
+})
+probe("lint_detects_missing_section", stage = "framework", finding = "C4", "skill lint fails when a required section is removed", function() {
+  p <- "skills/epi-model/SKILL.md"; md <- readLines(p)
+  writeLines(sub("^## Claims this output supports$", "## Notes", md), p)
+  r <- run_r("framework/lint_skills.R")
+  list(ok = r$code == 1, detail = sprintf("lint exit %d", r$code))
+})

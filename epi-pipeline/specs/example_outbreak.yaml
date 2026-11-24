@@ -1,0 +1,44 @@
+# Analysis spec: the single source of truth for one analysis run.
+# The agent writes/adjusts this file after inspecting the raw data;
+# a human confirms it before the pipeline runs. The raw data is never edited.
+
+analysis:
+  id: example_outbreak
+  question: "Is the outbreak growing, and how fast?"
+  disease: "Simulated respiratory pathogen"
+  analyst: "to be filled in"
+
+data:
+  raw_path: data/raw/example_linelist.csv
+  cutoff_date: "2026-02-23"          # date the data were extracted
+  date_formats: ["%Y-%m-%d", "%d/%m/%Y", "%Y%m%d"]   # tried in this order
+  columns:                           # standard name: name in the raw file
+    case_id: id
+    date_onset: onset
+    date_report: reported
+    sex: sex
+    age_years: age
+    district: district
+
+reference:
+  districts: [North, South, East, West, Central]
+  district_max_edit_distance: 1      # fuzzy matching of misspelled districts
+  sex_codes:
+    m: [m, male, man, "1"]
+    f: [f, female, woman, "2"]
+    unknown: [u, unknown, unk, "", "9"]
+  plausible_onset_min: "2025-01-01"
+  age_max: 120
+  age_bands: [0, 5, 15, 25, 45, 65, 120]
+
+model:
+  method: loglinear_quasipoisson     # growth rate from log-linear fit to daily counts
+  right_truncation_days: 7           # drop most recent days (reporting delay)
+  fit_window: auto                   # or ["YYYY-MM-DD", "YYYY-MM-DD"]
+  generation_interval:               # gamma distribution, days
+    mean: 5.0
+    sd: 2.0
+
+# Stages after which the pipeline pauses for human review.
+# Approve with:  Rscript run_pipeline.R <spec> --approve=clean,model
+checkpoints: [clean, model]

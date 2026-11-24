@@ -1,0 +1,26 @@
+{
+  "case": "declining",
+  "seed": 14,
+  "growth_rate": -0.05,
+  "R": 0.774809980803664,
+  "lambda0": 60,
+  "days": 50,
+  "nb_size": "poisson",
+  "cutoff_date": "2026-02-23",
+  "n_cases": 1105,
+  "n_raw_rows": 1171,
+  "n_duplicates": 66,
+  "n_onset_corrupted": 23,
+  "n_onset_missing": 42,
+  "errors": {
+    "date_format": 0.15,
+    "missing_onset": 0.03,
+    "year_typo": 0.015,
+    "sex_variant": 0.3,
+    "district_case": 0.15,
+    "district_typo": 0.03,
+    "age_text": 0.15,
+    "age_invalid": 0.015,
+    "duplicate": 0.06
+  }
+}

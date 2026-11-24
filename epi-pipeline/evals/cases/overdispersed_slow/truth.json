@@ -1,0 +1,26 @@
+{
+  "case": "overdispersed_slow",
+  "seed": 13,
+  "growth_rate": 0.03,
+  "R": 1.1597776333544,
+  "lambda0": 8,
+  "days": 60,
+  "nb_size": 5,
+  "cutoff_date": "2026-03-05",
+  "n_cases": 1260,
+  "n_raw_rows": 1326,
+  "n_duplicates": 66,
+  "n_onset_corrupted": 22,
+  "n_onset_missing": 35,
+  "errors": {
+    "date_format": 0.15,
+    "missing_onset": 0.03,
+    "year_typo": 0.015,
+    "sex_variant": 0.3,
+    "district_case": 0.15,
+    "district_typo": 0.03,
+    "age_text": 0.15,
+    "age_invalid": 0.015,
+    "duplicate": 0.06
+  }
+}

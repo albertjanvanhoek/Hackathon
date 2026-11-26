@@ -12,7 +12,7 @@ stage: visualise
 Show the time course and the model fit in two standard figures.
 
 ## Claims this output supports
-The epicurve shows recorded cases **with a known onset date** per ISO week; weeks affected by
+The epicurve shows the PECO outcome: population cases **with a known onset date** per ISO week; weeks affected by
 reporting delay are marked as incomplete. It must not be used to claim that the last weeks
 show a decline, nor that cases without an onset date follow the same curve.
 
@@ -42,6 +42,7 @@ See `contracts.yaml` → `visualise`. `epicurve_data.csv` is the exact data draw
 - `incomplete_weeks_marked`: exactly the weeks overlapping the truncated period are marked incomplete.
 
 ## Failure probes
+- `formal_visualise_incomplete_week`: the last week relabelled complete (validator neutralised); Z3 must refuse it.
 - `visualise_garbage_png`: replaces the figures with text files; must fail.
 
 ## Decisions

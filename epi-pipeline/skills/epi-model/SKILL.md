@@ -14,7 +14,8 @@ of how onset dates are recorded.
 
 ## Claims this output supports
 Estimand: **the growth rate of recorded cases with a known onset date, by onset date, within
-the fit window.** It must not be used to claim epidemic growth or a reproduction number
+the fit window** — the PECO effect measure (log incidence-rate ratio per day) for the population
+and time frame fixed in `00_protocol/question.json`. It must not be used to claim epidemic growth or a reproduction number
 unless case ascertainment and onset-date completeness were stable over the window.
 `model_report.json$completeness_trend` tests the second; the first is not testable with
 these data and is stated as an assumption. R additionally depends on the generation
@@ -70,7 +71,9 @@ Does not reuse `model_core.R`:
 - `spec_negative_gi_sd`: negative generation-interval SD; the harness must reject the spec.
 
 ## Decisions
-- Agent may: propose a shorter fit window when the trend-change warning appears.
+- Agent may: report the trend-change warning and suggest a different time frame. The fit window
+  is the PECO time frame, locked at the `protocol` checkpoint: changing it means a new spec, a new
+  run and a new protocol approval, never an edit to this run.
 - Human decides: generation interval and its source; whether to accept the model at the
   `model` checkpoint, in particular when `completeness_trend.drift` is true.
 

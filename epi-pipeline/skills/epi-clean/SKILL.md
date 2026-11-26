@@ -16,7 +16,10 @@ what was changed and why.
 `clean.csv` is the spec's interpretation of the raw file: one row per unique normalised case
 id, values mapped by the rules below. It must not be used to claim that the data are
 correct: duplicates are detected by case id only, and values are standardised, not verified.
-A missing onset date means "unknown or implausible", not "no symptoms".
+A missing onset date means "unknown or implausible", not "no symptoms". Values conform to the
+domains of the data dictionary fixed at the protocol stage (`00_protocol/data_dictionary.*`); the
+PECO population restriction is **not** applied here (that is `analyse`), so `clean.csv` holds
+every unique case.
 
 ## Inputs and outputs
 See `contracts.yaml` → `clean`. Reads the run's read-only raw snapshot via `spec$data$raw_path`.

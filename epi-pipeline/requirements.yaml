@@ -61,7 +61,7 @@ requirements:
     group: z3
     text: Every step - spec preflight, protocol, clean, analyse, model, visualise, report, package - has proof obligations in SMT-LIB 2.6 discharged by Z3.
     implemented_by: [framework/formal/prove.R, framework/formal/theory/spec.smt2, framework/formal/theory/protocol.smt2, framework/formal/theory/clean.smt2, framework/formal/theory/analyse.smt2, framework/formal/theory/model.smt2, framework/formal/theory/visualise.smt2, framework/formal/theory/report.smt2, framework/formal/theory/package.smt2]
-    verified_by: [script:framework/lint_skills.R, probe:formal_spec_age_bands, probe:formal_clean_domain_violation, probe:formal_model_window_shifted, probe:formal_package_tampered]
+    verified_by: [script:framework/lint_skills.R, probe:formal_spec_age_bands, probe:formal_clean_domain_violation, probe:formal_model_window_shifted, probe:formal_visualise_incomplete_week, probe:formal_package_tampered]
   - id: Z3
     group: z3
     text: The harness enforces the obligations - a stage passes only with a fresh result in which every required obligation got its expected answer; unknown or timeout is failure.

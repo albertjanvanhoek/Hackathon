@@ -14,7 +14,10 @@ outputs, validations, Z3 results, log, report) ending in an RO-Crate (`06_packag
 never an answer you wrote yourself.
 
 Work from the `epi-pipeline/` folder. Read `framework/TOOL_POLICY.md` once per session:
-it lists the commands you may run and the ones that are human-only.
+it lists the commands you may run and the ones that are human-only. Z3 must be on the PATH
+(`z3 --version`); without it every run stops at preflight with exit 4 and "z3 not found" —
+tell the human, do not try to work around it. Stage-by-stage, what Z3 proves is listed under
+`## Formal obligations` in each stage skill; `docs/ARCHITECTURE.md` gives the overview.
 
 ## Mode 1: analyse a dataset
 
@@ -55,8 +58,9 @@ it lists the commands you may run and the ones that are human-only.
 
 1. `Rscript framework/lint_skills.R`, `Rscript framework/check_requirements.R`,
    `Rscript tests/run_adversarial.R`, `Rscript evals/score.R`.
-2. Pick **one** failing criterion or probe. Change only that stage's `run.R` (and its
-   `SKILL.md`), on a branch. Keep the contract in `contracts.yaml`.
+2. Pick **one** failing criterion, probe or obligation. Change only that stage's `run.R` (and its
+   `SKILL.md`), on a branch. Keep the contract in `contracts.yaml`. A failing Z3 obligation means
+   the stage's output breaks a stated guarantee: fix the stage, never the theory.
 3. Rerun all four commands. `evals/score.R` exits 1 if a criterion that passes in the
    accepted baseline now fails, if a required case or criterion is missing, or if any
    pipeline run fails. Fix that before anything else.

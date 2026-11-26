@@ -308,6 +308,12 @@ probe("formal_model_window_shifted", stage = "model", finding = "Z", "the report
     'jsonlite::write_json(j, file.path(out, "model_report.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA)'))
   expect_formal_fail(run_harness(EVAL_SPEC, "--eval"), "model", "window_as_specified")
 })
+probe("formal_visualise_incomplete_week", stage = "visualise", finding = "Z", "a truncated week relabelled complete (validator neutralised)", function() {
+  fake_validator("visualise")
+  inject(stage_script("visualise"), c('x <- read.csv(file.path(out, "epicurve_data.csv"))',
+    'x$status[nrow(x)] <- "complete"', 'write.csv(x, file.path(out, "epicurve_data.csv"), row.names = FALSE)'))
+  expect_formal_fail(run_harness(EVAL_SPEC, "--eval"), "visualise", "incomplete_weeks_marked")
+})
 probe("formal_report_outbreak_claim", stage = "report", finding = "Z", "an outbreak-level claim added to the report (validator neutralised)", function() {
   fake_validator("report")
   inject(stage_script("report"), 'cat("\\nIn short, the outbreak is growing.\\n", file = file.path(out, "report.md"), append = TRUE)')

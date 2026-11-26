@@ -37,7 +37,7 @@ spec ─► preflight ─► protocol ─► clean ─► analyse ─► model �
 
 Plus the tool-use policy (`framework/TOOL_POLICY.md`, `framework/guardrails/`). Measurement:
 `evals/` (scored synthetic cases, an accepted baseline that never moves by itself, multi-seed
-calibration), `tests/` (50 adversarial probes) and `framework/check_requirements.R`.
+calibration), `tests/` (51 adversarial probes) and `framework/check_requirements.R`.
 
 ## Quick start
 
@@ -49,7 +49,7 @@ pandoc optional (HTML report).
 cd epi-pipeline
 Rscript framework/lint_skills.R                       # skills and formal theories meet the standard
 Rscript framework/check_requirements.R                # Z3: every requirement implemented and verified
-Rscript tests/run_adversarial.R                       # 50 probes, ~6 min
+Rscript tests/run_adversarial.R                       # 51 probes, ~6 min
 Rscript evals/score.R                                 # scoreboard vs accepted baseline
 Rscript evals/calibration.R                           # bias / coverage over 200 seeds per scenario
 

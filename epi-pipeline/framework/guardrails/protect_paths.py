@@ -16,7 +16,8 @@ import sys
 # paths an agent must never write to (relative to epi-pipeline/)
 PROTECTED = [
     r"data/raw\b", r"(^|/)input/", r"(^|/)outputs/", r"evals/cases/", r"evals/baseline\.json",
-    r"(^|/)framework/", r"contracts\.yaml", r"scripts/validate\.R", r"(^|/)tests/",
+    r"(^|/)framework/", r"contracts\.yaml", r"dictionary\.yaml", r"requirements\.yaml",
+    r"scripts/validate\.R", r"(^|/)tests/",
     r"run_pipeline\.R", r"\.github/",
 ]
 # commands that are human-only, whatever the arguments

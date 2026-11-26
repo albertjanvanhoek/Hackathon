@@ -1,0 +1,122 @@
+# Data dictionary schema: every column of every tabular output in contracts.yaml.
+# The protocol stage resolves spec-dependent parts (domains taken from the spec's reference
+# lists, date ranges) into 00_protocol/data_dictionary.{csv,json}; Z3 proves that the
+# dictionary matches the contract exactly (formal set 'protocol': dictionary_matches_contract).
+# Changing this file is a team decision (it is protected for agents, like contracts.yaml).
+#
+# Per variable:
+#   type     string | date | integer | number | boolean | categorical
+#   values / values_from (spec path) / values_from_keys (spec path of a map) / extra_values
+#   min, max  number, or "spec:<path>" for a value from the spec
+#   unit, format, missing (how missing values are coded), role (PECO role)
+#
+# Roles: identifier, population, outcome_timing, observation_timing, exposure, outcome,
+#        estimate, diagnostic, provenance, metadata
+version: "0.2"
+
+raw_table: input/raw.csv   # columns are the spec's data.columns mapping (described per run)
+
+tables:
+  01_clean/clean.csv:
+    description: "One row per unique case after cleaning (row level; contains case ids)."
+    variables:
+      case_id:     {title: "Case id", type: string, role: identifier,
+                    description: "Normalised case identifier (trimmed, upper case); unique.", missing: "never (rows without id are excluded)"}
+      date_onset:  {title: "Date of symptom onset", type: date, format: "%Y-%m-%d", role: outcome_timing,
+                    min: "spec:reference.plausible_onset_min", max: "spec:data.cutoff_date",
+                    description: "Onset date parsed with the spec's date formats; implausible dates set to missing.", missing: "empty string = unknown or implausible"}
+      date_report: {title: "Date of report", type: date, format: "%Y-%m-%d", role: observation_timing,
+                    min: "spec:reference.plausible_onset_min", max: "spec:data.cutoff_date",
+                    description: "Date the case was reported (notified).", missing: "empty string = unknown or implausible"}
+      sex:         {title: "Sex", type: categorical, values_from_keys: reference.sex_codes, role: population,
+                    description: "Sex code mapped with reference.sex_codes.", missing: "coded as 'unknown'"}
+      age_years:   {title: "Age", type: number, unit: "years", min: 0, max: "spec:reference.age_max", role: population,
+                    description: "Age in years; text such as '34y' parsed; invalid ages set to missing.", missing: "empty string"}
+      district:    {title: "District", type: categorical, values_from: reference.districts, extra_values: [unknown], role: population,
+                    description: "District matched to reference.districts (case-insensitive, then fuzzy within the spec's edit distance).", missing: "coded as 'unknown'"}
+
+  01_clean/ledger.csv:
+    description: "Every transformation applied during cleaning (row level)."
+    variables:
+      row:     {title: "Raw row", type: integer, min: 2, role: provenance, description: "Row number in the raw file (header = 1).", missing: "never"}
+      case_id: {title: "Case id", type: string, role: identifier, description: "Normalised case id of the row.", missing: "empty for rows without id"}
+      field:   {title: "Field", type: string, role: provenance, description: "Standard variable changed, or 'record' for a removed row.", missing: "never"}
+      rule:    {title: "Rule", type: string, role: provenance, description: "Cleaning rule applied.", missing: "never"}
+      from:    {title: "Original value", type: string, role: provenance, description: "Value in the raw file.", missing: "empty string"}
+      to:      {title: "New value", type: string, role: provenance, description: "Value in clean.csv (empty for removed rows).", missing: "empty string"}
+
+  01_clean/flags.csv:
+    description: "Anomalies that need a human decision (row level)."
+    variables:
+      row:       {title: "Raw row", type: integer, min: 2, role: provenance, description: "Row number in the raw file (header = 1).", missing: "never"}
+      case_id:   {title: "Case id", type: string, role: identifier, description: "Normalised case id of the row.", missing: "empty for rows without id"}
+      field:     {title: "Field", type: string, role: provenance, description: "Variable(s) concerned.", missing: "never"}
+      issue:     {title: "Issue", type: string, role: diagnostic, description: "Kind of anomaly.", missing: "never"}
+      raw_value: {title: "Raw value", type: string, role: provenance, description: "Value as found in the raw file.", missing: "empty string"}
+      action:    {title: "Action", type: string, role: provenance, description: "What the cleaning did with it.", missing: "never"}
+
+  02_analyse/incidence_daily.csv:
+    description: "Daily outcome series: population cases with a known onset date, by onset date, zeros filled to the cutoff."
+    variables:
+      date:  {title: "Onset date", type: date, format: "%Y-%m-%d", role: exposure, description: "Onset day t (exposure contrast: day t+1 vs day t).", missing: "never"}
+      cases: {title: "Cases", type: integer, min: 0, unit: "cases per day", role: outcome, description: "Number of population cases with this onset date (the PECO outcome).", missing: "never"}
+
+  02_analyse/incidence_weekly.csv:
+    description: "Outcome aggregated by ISO week of onset."
+    variables:
+      week_start: {title: "Week start", type: date, format: "%Y-%m-%d", role: exposure, description: "Monday of the ISO week of onset.", missing: "never"}
+      iso_week:   {title: "ISO week", type: string, role: exposure, description: "ISO week label YYYY-Www.", missing: "never"}
+      cases:      {title: "Cases", type: integer, min: 0, unit: "cases per week", role: outcome, description: "Population cases with onset in the week.", missing: "never"}
+
+  02_analyse/completeness_weekly.csv:
+    description: "Onset-date completeness by ISO week of report (observation diagnostic)."
+    variables:
+      report_week_start: {title: "Report week start", type: date, format: "%Y-%m-%d", role: observation_timing, description: "Monday of the ISO week of report.", missing: "never"}
+      iso_week:          {title: "ISO week", type: string, role: observation_timing, description: "ISO week label YYYY-Www.", missing: "never"}
+      n_cases:           {title: "Cases reported", type: integer, min: 1, role: diagnostic, description: "Population cases reported in the week.", missing: "never"}
+      n_with_onset:      {title: "With onset date", type: integer, min: 0, role: diagnostic, description: "Of those, cases with a known onset date.", missing: "never"}
+      prop_with_onset:   {title: "Share with onset date", type: number, min: 0, max: 1, role: diagnostic, description: "n_with_onset / n_cases, rounded to 4 decimals.", missing: "never"}
+
+  03_model/estimates.csv:
+    description: "Estimates of the PECO effect measure and derived quantities."
+    variables:
+      parameter: {title: "Parameter", type: categorical, values: [growth_rate, doubling_time, halving_time, R], role: estimate,
+                  description: "growth_rate = log incidence rate ratio per day (the effect measure); doubling/halving time; R.", missing: "never"}
+      estimate:  {title: "Estimate", type: number, role: estimate, description: "Point estimate ('Inf' for an unbounded duration).", missing: "never"}
+      lower:     {title: "Lower 95% bound", type: number, role: estimate, description: "Lower bound of the 95% interval.", missing: "never"}
+      upper:     {title: "Upper 95% bound", type: number, role: estimate, description: "Upper bound of the 95% interval ('Inf' when unbounded).", missing: "never"}
+      unit:      {title: "Unit", type: string, role: metadata, description: "Unit of the parameter.", missing: "never"}
+      method:    {title: "Method", type: string, role: metadata, description: "Estimation method.", missing: "never"}
+
+  03_model/model_fit.csv:
+    description: "Observed and fitted daily counts."
+    variables:
+      date:      {title: "Onset date", type: date, format: "%Y-%m-%d", role: exposure, description: "Onset day.", missing: "never"}
+      observed:  {title: "Observed", type: integer, min: 0, unit: "cases per day", role: outcome, description: "Observed outcome count.", missing: "never"}
+      fitted:    {title: "Fitted", type: number, min: 0, unit: "cases per day", role: estimate, description: "Fitted expected count (log-linear model).", missing: "never"}
+      lower:     {title: "Fitted lower 95%", type: number, min: 0, unit: "cases per day", role: estimate, description: "Pointwise lower bound of the fitted mean.", missing: "never"}
+      upper:     {title: "Fitted upper 95%", type: number, min: 0, unit: "cases per day", role: estimate, description: "Pointwise upper bound of the fitted mean.", missing: "never"}
+      in_window: {title: "In fit window", type: boolean, role: exposure, description: "TRUE if the day is inside the fit window (the PECO time frame).", missing: "never"}
+
+  04_visualise/epicurve_data.csv:
+    description: "The exact data drawn in epicurve.png."
+    variables:
+      week_start: {title: "Week start", type: date, format: "%Y-%m-%d", role: exposure, description: "Monday of the ISO week of onset.", missing: "never"}
+      iso_week:   {title: "ISO week", type: string, role: exposure, description: "ISO week label YYYY-Www.", missing: "never"}
+      cases:      {title: "Cases", type: integer, min: 0, unit: "cases per week", role: outcome, description: "Population cases with onset in the week.", missing: "never"}
+      status:     {title: "Status", type: categorical, values: [complete, "incomplete (reporting delay)"], role: diagnostic,
+                   description: "Whether the week overlaps the truncated (reporting-delay) period.", missing: "never"}
+
+  00_protocol/data_dictionary.csv:
+    description: "This data dictionary, one row per variable."
+    variables:
+      file:        {title: "File", type: string, role: metadata, description: "Path of the table, relative to the run folder and the crate.", missing: "never"}
+      variable:    {title: "Variable", type: string, role: metadata, description: "Column name.", missing: "never"}
+      title:       {title: "Title", type: string, role: metadata, description: "Short label.", missing: "never"}
+      description: {title: "Description", type: string, role: metadata, description: "Definition of the variable.", missing: "never"}
+      type:        {title: "Type", type: categorical, values: [string, date, integer, number, boolean, categorical], role: metadata, description: "Data type.", missing: "never"}
+      unit:        {title: "Unit", type: string, role: metadata, description: "Unit of measurement.", missing: "empty string = none"}
+      format:      {title: "Format", type: string, role: metadata, description: "Format of dates.", missing: "empty string = none"}
+      domain:      {title: "Domain", type: string, role: metadata, description: "Allowed values or range, resolved for this run.", missing: "empty string = unrestricted"}
+      missing:     {title: "Missing values", type: string, role: metadata, description: "How missing values are coded.", missing: "never"}
+      peco_role:   {title: "PECO role", type: string, role: metadata, description: "Role of the variable in the research question.", missing: "never"}

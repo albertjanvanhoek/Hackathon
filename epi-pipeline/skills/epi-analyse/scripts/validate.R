@@ -1,8 +1,17 @@
 #!/usr/bin/env Rscript
-# Validator for epi-analyse: recomputes every count from 01_clean/clean.csv.
+# Validator for epi-analyse: recomputes every count from 01_clean/clean.csv, restricted to the
+# population as defined in the SPEC (not in question.json, so a protocol error is not reproduced).
 source(file.path(Sys.getenv("EPI_ROOT", "."), "framework", "validator.R"))
 V <- validator("analyse")
-clean  <- read.csv(V$path("01_clean", "clean.csv"), colClasses = "character", na.strings = character(0))
+all_rec <- read.csv(V$path("01_clean", "clean.csv"), colClasses = "character", na.strings = character(0))
+P <- V$spec$question$population
+everyone <- function(x) identical(unlist(x), "all")
+a <- suppressWarnings(as.numeric(all_rec$age_years))
+keep <- rep(TRUE, nrow(all_rec))
+if (!everyone(P$districts)) keep <- keep & all_rec$district %in% unlist(P$districts)
+if (!everyone(P$sex)) keep <- keep & all_rec$sex %in% unlist(P$sex)
+if (!everyone(P$age_years)) { r <- as.numeric(unlist(P$age_years)); keep <- keep & !is.na(a) & a >= r[1] & a <= r[2] }
+clean  <- all_rec[keep, ]
 daily  <- V$read("02_analyse/incidence_daily.csv", colClasses = c("character", "numeric"))
 weekly <- V$read("02_analyse/incidence_weekly.csv", colClasses = c("character", "character", "numeric"))
 comp   <- V$read("02_analyse/completeness_weekly.csv", colClasses = c("character", "character", "numeric", "numeric", "numeric"))
@@ -24,6 +33,9 @@ V$safe("weekly_recomputed", {
     identical(as.integer(weekly$cases), as.integer(w)) &&
     identical(weekly$iso_week, format(as.Date(names(w)), "%G-W%V"))
 }, "per-week comparison with clean.csv")
+
+V$safe("population_recomputed", smry$n_records_clean == nrow(all_rec) && smry$n_outside_population == sum(!keep) &&
+         smry$n_cases == sum(keep), sprintf("%d of %d cleaned records in the population", sum(keep), nrow(all_rec)))
 
 V$safe("strata_recomputed", {
   same <- function(a, b) identical(sort(unlist(a)), sort(unlist(as.list(table(b)))))

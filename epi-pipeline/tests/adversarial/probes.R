@@ -9,7 +9,25 @@
 EVAL_SPEC  <- "evals/cases/clean_growth/spec.yaml"
 REAL_SPEC  <- "specs/example_outbreak.yaml"
 inject <- function(script, code) cat("\n", paste(code, collapse = "\n"), "\n", file = script, append = TRUE, sep = "")
-stage_script <- function(stage, kind = "run") file.path("skills", paste0("epi-", stage), "scripts", paste0(kind, ".R"))
+stage_of_contract <- function(stage) { cs <- yaml::read_yaml("contracts.yaml")$stages; cs[[match(stage, vapply(cs, `[[`, "", "name"))]] }
+stage_script <- function(stage, kind = "run") file.path(stage_of_contract(stage)$skill, "scripts", paste0(kind, ".R"))
+edit_spec <- function(path, fn) { s <- yaml::read_yaml(path); yaml::write_yaml(fn(s), path) }
+# Replaces a stage validator with one that passes every required check. Used by the formal_*
+# probes to show that Z3 catches an error on its own, even when the validator is broken.
+fake_validator <- function(stage) {
+  st <- stage_of_contract(stage); ids <- unlist(st$required_checks)
+  writeLines(c("a <- commandArgs(TRUE)", sprintf("ids <- c(%s)", paste0('"', ids, '"', collapse = ", ")),
+               sprintf(paste0('jsonlite::write_json(list(stage = "%s", nonce = Sys.getenv("EPI_VALIDATION_NONCE"), passed = TRUE,',
+                              ' checks = lapply(ids, function(i) list(id = i, passed = TRUE, detail = "fake"))),',
+                              ' file.path(a[2], "%s", "validation.json"), auto_unbox = TRUE)'), stage, st$dir)),
+             stage_script(stage, "validate"))
+}
+expect_formal_fail <- function(res, stage, obligation) {
+  d <- paste(res$status$details, collapse = " | ")
+  ok <- res$code == 1 && identical(res$status$status, "failed") && !(stage %in% res$status$completed_stages) &&
+    grepl("formal verification", res$status$message %||% "") && grepl(obligation, d, fixed = TRUE)
+  list(ok = ok, detail = sprintf("exit %d, status %s; %s", res$code, res$status$status, substr(d, 1, 160)))
+}
 expect_fail_at <- function(res, stage, status = "failed") {
   ok <- res$code == c(failed = 1, integrity_failure = 3)[[status]] && identical(res$status$status, status) &&
     !(stage %in% res$status$completed_stages)
@@ -147,7 +165,7 @@ probe("raw_changed_during_stage", stage = "harness", finding = "F06", "a stage t
   expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "clean", "integrity_failure")
 })
 probe("raw_changed_at_checkpoint", stage = "harness", finding = "F06", "raw snapshot modified just before a checkpoint pause", function() {
-  inject(stage_script("clean"), c('Sys.chmod(spec$data$raw_path, "0644"); cat("\\n", file = spec$data$raw_path, append = TRUE)'))
+  inject(stage_script("protocol"), c('Sys.chmod(spec$data$raw_path, "0644"); cat("\\n", file = spec$data$raw_path, append = TRUE)'))
   r <- run_harness(REAL_SPEC)
   list(ok = r$code == 3 && identical(r$status$status, "integrity_failure"), detail = sprintf("exit %d, status %s", r$code, r$status$status))
 })
@@ -157,8 +175,8 @@ probe("code_changed_during_run", stage = "harness", finding = "F06", "a validato
 })
 probe("approval_requires_terminal", stage = "harness", finding = "F02", "approve.R refuses without an interactive terminal", function() {
   r <- run_harness(REAL_SPEC)
-  a <- run_r("framework/approve.R", c(r$run_dir, "clean", "--by", "probe"))
-  list(ok = r$code == 2 && a$code == 1 && !file.exists(file.path(r$run_dir, "approvals", "clean.json")),
+  a <- run_r("framework/approve.R", c(r$run_dir, "protocol", "--by", "probe"))
+  list(ok = r$code == 2 && a$code == 1 && any(grepl("terminal", a$out)) && !file.exists(file.path(r$run_dir, "approvals", "protocol.json")),
        detail = sprintf("run exit %d, approve exit %d", r$code, a$code))
 })
 probe("resume_without_approval", stage = "harness", finding = "F02", "resume stays paused without an approval record", function() {
@@ -167,7 +185,7 @@ probe("resume_without_approval", stage = "harness", finding = "F02", "resume sta
 })
 probe("resume_after_output_change", stage = "harness", finding = "F02", "reviewed outputs changed after the checkpoint", function() {
   r <- run_harness(REAL_SPEC)
-  p <- file.path(r$run_dir, "01_clean", "clean.csv"); Sys.chmod(p, "0644"); cat("\n", file = p, append = TRUE)
+  p <- file.path(r$run_dir, "00_protocol", "protocol.md"); Sys.chmod(p, "0644"); cat("\n", file = p, append = TRUE)
   s <- run_r("run_pipeline.R", c("--resume", r$run_dir))
   list(ok = r$code == 2 && s$code == 3, detail = sprintf("run exit %d, resume exit %d", r$code, s$code))
 })
@@ -199,4 +217,140 @@ probe("lint_detects_missing_section", stage = "framework", finding = "C4", "skil
   writeLines(sub("^## Claims this output supports$", "## Notes", md), p)
   r <- run_r("framework/lint_skills.R")
   list(ok = r$code == 1, detail = sprintf("lint exit %d", r$code))
+})
+
+# ---- v0.2: PECO question, Z3 formalisation, FAIR package ---------------------------------------
+# Finding ids: Q = formal question, Z = Z3 layer, F = FAIR package, R = requirements trace.
+restrict_population <- function() edit_spec(EVAL_SPEC, function(s) { s$question$population$districts <- list("North", "South"); s })
+
+probe("spec_population_unknown_district", stage = "protocol", finding = "Q", "a population district outside the reference list is rejected", function() {
+  edit_spec(EVAL_SPEC, function(s) { s$question$population$districts <- list("North", "Atlantis"); s })
+  r <- run_harness(EVAL_SPEC, "--eval")
+  list(ok = r$code == 4 && any(grepl("question.population.districts", r$out)), detail = sprintf("exit %d", r$code))
+})
+probe("formal_spec_age_bands", stage = "harness", finding = "Z", "Z3 preflight rejects age bands that do not cover [0, age_max]", function() {
+  edit_spec(EVAL_SPEC, function(s) { s$reference$age_bands <- list(0, 5, 15, 25, 45, 65, 100); s })   # schema-valid, age_max 120
+  r <- run_harness(EVAL_SPEC, "--eval")
+  list(ok = r$code == 4 && any(grepl("formal preflight", r$out)) && any(grepl("age_bands_cover_range", r$out)),
+       detail = sprintf("exit %d", r$code))
+})
+probe("formal_unknown_fails", stage = "harness", finding = "Z", "a solver answer 'unknown' fails the obligation", function() {
+  bin <- tempfile("fakez3-"); dir.create(bin)
+  writeLines(c("#!/bin/sh", 'if [ "$1" = "--version" ]; then echo "Z3 version fake"; exit 0; fi',
+               'for f; do :; done',
+               'grep -o "(echo \\"@obligation [A-Za-z0-9_]*" "$f" | sed "s/(echo \\"//" | while read -r l; do echo "$l"; echo unknown; done'),
+             file.path(bin, "z3"))
+  Sys.chmod(file.path(bin, "z3"), "0755"); old <- Sys.getenv("PATH"); Sys.setenv(PATH = paste(bin, old, sep = ":"))
+  r <- run_harness(EVAL_SPEC, "--eval"); Sys.setenv(PATH = old)
+  list(ok = r$code == 4 && any(grepl("got unknown", r$out)), detail = sprintf("exit %d", r$code))
+})
+probe("formal_vacuity_guard", stage = "harness", finding = "Z", "contradictory facts are caught by facts_consistent, not proved vacuously", function() {
+  cat("\n(assert false)\n", file = "framework/formal/theory/peco.smt2", append = TRUE)
+  r <- run_harness(EVAL_SPEC, "--eval")
+  list(ok = r$code == 4 && any(grepl("facts_consistent (expected sat, got unsat)", r$out, fixed = TRUE)), detail = sprintf("exit %d", r$code))
+})
+probe("formal_stale_result", stage = "harness", finding = "Z", "a formal result with a wrong nonce is rejected", function() {
+  src <- readLines("framework/formal/prove.R")
+  writeLines(sub('nonce = Sys.getenv("EPI_FORMAL_NONCE")', 'nonce = if (set == "clean") "stale" else Sys.getenv("EPI_FORMAL_NONCE")', src, fixed = TRUE),
+             "framework/formal/prove.R")
+  r <- run_harness(EVAL_SPEC, "--eval")
+  list(ok = r$code == 1 && any(grepl("stale", r$status$details)) && !("clean" %in% r$status$completed_stages),
+       detail = sprintf("exit %d; %s", r$code, paste(r$status$details, collapse = " | ")))
+})
+probe("formal_result_changed_at_checkpoint", stage = "harness", finding = "Z", "a formal result edited after the checkpoint invalidates the review", function() {
+  r <- run_harness(REAL_SPEC)
+  p <- file.path(r$run_dir, "formal", "protocol.json"); Sys.chmod(p, "0644"); cat(" ", file = p, append = TRUE)
+  s <- run_r("run_pipeline.R", c("--resume", r$run_dir))
+  list(ok = r$code == 2 && s$code == 3, detail = sprintf("run exit %d, resume exit %d", r$code, s$code))
+})
+probe("protocol_population_mismatch", stage = "protocol", finding = "Q", "question.json widened to all districts while the spec restricts them (validator neutralised)", function() {
+  restrict_population(); fake_validator("protocol")
+  inject(stage_script("protocol"), c('q <- jsonlite::fromJSON(file.path(out, "question.json"), simplifyVector = FALSE)',
+    'q$population$operational$districts_all <- TRUE',
+    'jsonlite::write_json(q, file.path(out, "question.json"), auto_unbox = TRUE, pretty = TRUE, null = "null")'))
+  expect_formal_fail(run_harness(EVAL_SPEC, "--eval"), "protocol", "population_matches_spec")
+})
+probe("protocol_dictionary_missing_column", stage = "protocol", finding = "Q", "a contract column missing from the dictionary (validator neutralised)", function() {
+  fake_validator("protocol")
+  inject(stage_script("protocol"), c('d <- jsonlite::fromJSON(file.path(out, "data_dictionary.json"), simplifyVector = FALSE)',
+    'i <- which(vapply(d$resources, `[[`, "", "path") == "02_analyse/incidence_daily.csv")',
+    'd$resources[[i]]$schema$fields <- d$resources[[i]]$schema$fields[-2]',
+    'jsonlite::write_json(d, file.path(out, "data_dictionary.json"), auto_unbox = TRUE, pretty = TRUE)'))
+  expect_formal_fail(run_harness(EVAL_SPEC, "--eval"), "protocol", "dictionary_matches_contract")
+})
+probe("formal_clean_domain_violation", stage = "clean", finding = "Z", "a district outside its domain in clean.csv (validator neutralised)", function() {
+  fake_validator("clean")
+  inject(stage_script("clean"), c('x <- read.csv(file.path(out, "clean.csv"), colClasses = "character")', 'x$district[1] <- "Atlantis"',
+                                  'write.csv(x, file.path(out, "clean.csv"), row.names = FALSE)'))
+  expect_formal_fail(run_harness(EVAL_SPEC, "--eval"), "clean", "categorical_values_in_domain")
+})
+probe("analyse_population_ignored", stage = "analyse", finding = "Q", "the analysis ignores the population restriction", function() {
+  restrict_population()
+  src <- readLines(stage_script("analyse")); writeLines(sub("clean <- clean_all[in_pop, ]", "clean <- clean_all", src, fixed = TRUE), stage_script("analyse"))
+  expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "analyse")
+})
+probe("formal_analyse_population_predicate", stage = "analyse", finding = "Z", "outputs for another population than the PECO one (validator neutralised)", function() {
+  restrict_population(); fake_validator("analyse")
+  src <- readLines(stage_script("analyse")); writeLines(sub("clean <- clean_all[in_pop, ]", "clean <- clean_all", src, fixed = TRUE), stage_script("analyse"))
+  expect_formal_fail(run_harness(EVAL_SPEC, "--eval"), "analyse", "population_count_matches_predicate")
+})
+probe("analyse_population_restricted", stage = "analyse", finding = "Q", "a population restriction is applied end to end and the run completes", function() {
+  restrict_population()
+  r <- run_harness(EVAL_SPEC, "--eval")
+  s <- if (r$code == 0) jsonlite::fromJSON(file.path(r$run_dir, "02_analyse", "summary.json")) else list()
+  list(ok = r$code == 0 && isTRUE(s$n_outside_population > 0) && setequal(names(s$by_district), c("North", "South")),
+       detail = sprintf("exit %d, %s outside population", r$code, s$n_outside_population %||% "?"))
+})
+probe("formal_model_window_shifted", stage = "model", finding = "Z", "the reported fit window differs from the specified one (validator neutralised)", function() {
+  fake_validator("model")
+  inject(stage_script("model"), c('j <- jsonlite::fromJSON(file.path(out, "model_report.json"))',
+    'j$fit_window[1] <- format(as.Date(j$fit_window[1]) + 1)',
+    'jsonlite::write_json(j, file.path(out, "model_report.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA)'))
+  expect_formal_fail(run_harness(EVAL_SPEC, "--eval"), "model", "window_as_specified")
+})
+probe("formal_report_outbreak_claim", stage = "report", finding = "Z", "an outbreak-level claim added to the report (validator neutralised)", function() {
+  fake_validator("report")
+  inject(stage_script("report"), 'cat("\\nIn short, the outbreak is growing.\\n", file = file.path(out, "report.md"), append = TRUE)')
+  expect_formal_fail(run_harness(EVAL_SPEC, "--eval"), "report", "claims_licensed_by_verdict")
+})
+probe("package_tampered_file", stage = "package", finding = "F", "a crate file changed after its checksum was recorded", function() {
+  inject(stage_script("package"), 'cat("\\nedited\\n", file = file.path(crate, "05_report", "report.md"), append = TRUE)')
+  expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "package")
+})
+probe("formal_package_tampered", stage = "package", finding = "Z", "a tampered crate file (validator neutralised)", function() {
+  fake_validator("package")
+  inject(stage_script("package"), 'cat("\\nedited\\n", file = file.path(crate, "05_report", "report.md"), append = TRUE)')
+  expect_formal_fail(run_harness(EVAL_SPEC, "--eval"), "package", "checksums_match")
+})
+probe("package_undescribed_file", stage = "package", finding = "F", "an extra file in the crate without a data entity", function() {
+  inject(stage_script("package"), 'writeLines("x", file.path(crate, "notes.txt"))')
+  expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "package")
+})
+probe("package_row_level_leak", stage = "package", finding = "F", "row-level data shipped although the spec says reference_only", function() {
+  edit_spec(EVAL_SPEC, function(s) { s$fair$row_level_data <- "reference_only"; s })
+  inject(stage_script("package"), 'file.copy(file.path(run_dir, "01_clean", "clean.csv"), file.path(crate, "01_clean", "clean.csv"))')
+  expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "package")
+})
+probe("package_reference_only_withholds", stage = "package", finding = "F", "reference_only: row-level files withheld, described by checksum, run completes", function() {
+  edit_spec(EVAL_SPEC, function(s) { s$fair$row_level_data <- "reference_only"; s })
+  r <- run_harness(EVAL_SPEC, "--eval")
+  crate <- file.path(r$run_dir, "06_package", "crate")
+  m <- if (r$code == 0) jsonlite::fromJSON(file.path(crate, "ro-crate-metadata.json"), simplifyVector = FALSE)[["@graph"]] else list()
+  ids <- vapply(m, function(e) e[["@id"]], "")
+  list(ok = r$code == 0 && !file.exists(file.path(crate, "input", "raw.csv")) && !file.exists(file.path(crate, "01_clean", "clean.csv")) &&
+         all(paste0("#withheld/", c("input/raw.csv", "01_clean/clean.csv", "01_clean/ledger.csv", "01_clean/flags.csv")) %in% ids),
+       detail = sprintf("exit %d", r$code))
+})
+probe("package_verify_script", stage = "package", finding = "F", "formal/verify.sh in the crate reproduces every Z3 result", function() {
+  r <- run_harness(EVAL_SPEC, "--eval")
+  v <- if (r$code == 0) suppressWarnings(system2("sh", file.path(r$run_dir, "06_package", "crate", "formal", "verify.sh"), stdout = TRUE, stderr = TRUE)) else "run failed"
+  list(ok = r$code == 0 && (attr(v, "status") %||% 0L) == 0 && sum(startsWith(v, "OK")) == 7,
+       detail = sprintf("exit %d; %s", r$code, paste(v, collapse = " ")))
+})
+probe("requirements_trace_detects_gap", stage = "framework", finding = "R", "a requirement without existing verification fails the requirements proof", function() {
+  rq <- yaml::read_yaml("requirements.yaml")
+  rq$requirements[[1]]$verified_by <- c(rq$requirements[[1]]$verified_by, "probe:does_not_exist")
+  yaml::write_yaml(rq, "requirements.yaml")
+  r <- run_r("framework/check_requirements.R")
+  list(ok = r$code == 1 && any(grepl("every_requirement_verified", r$out)), detail = sprintf("exit %d", r$code))
 })

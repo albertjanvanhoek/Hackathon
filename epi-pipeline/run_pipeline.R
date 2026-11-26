@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# Harness: spec -> clean -> analyse -> model -> visualise -> report.
+# Harness: spec -> protocol -> clean -> analyse -> model -> visualise -> report -> package.
 #
 #   Rscript run_pipeline.R <spec.yaml> [--out=outputs]   start a new run
 #   Rscript run_pipeline.R <spec.yaml> --eval [--out=…]  evaluation run (specs under evals/ or tests/ only)
@@ -8,11 +8,15 @@
 # Exit codes: 0 completed · 1 failed · 2 paused for approval · 3 integrity failure · 4 invalid spec/usage
 #
 # The harness, not the stages, decides whether a run is valid:
-#   - preflight: the spec is checked against contracts.yaml before anything runs
+#   - preflight: the spec is checked against contracts.yaml, then Z3 discharges the 'spec'
+#     obligations (framework/formal/theory/spec.smt2), before anything runs
 #   - inputs are snapshotted into <run_dir>/input/ (read-only) and hashed in manifest.json
-#   - after each stage: structural contract check, then the validator; a stage only passes
-#     with exit code 0 AND a fresh, well-formed validation.json whose required checks all pass
-#   - integrity (inputs, code, earlier outputs) is verified after every stage and before every exit
+#   - after each stage: structural contract check, then the validator, then Z3: a stage only
+#     passes with exit code 0 AND a fresh, well-formed validation.json whose required checks all
+#     pass AND a fresh formal/<stage>.json in which every required obligation got its expected
+#     result (sat for consistency/witness, unsat for theorem/instance)
+#   - integrity (inputs, code, earlier outputs and formal results) is verified after every stage
+#     and before every exit
 #   - checkpoints pause the run; continuing requires an approval record whose hashes match
 #     what was reviewed (written by framework/approve.R, a human-only command)
 
@@ -24,6 +28,15 @@ EXIT <- c(completed = 0, failed = 1, paused = 2, integrity_failure = 3, invalid 
 
 die_usage <- function(msg) { cat("ERROR:", msg, "\n"); quit(save = "no", status = EXIT[["invalid"]]) }
 rand_hex <- function(n = 8) paste(sample(c(0:9, letters[1:6]), n, TRUE), collapse = "")
+
+# Z3 proof obligations of one formal set (framework/formal/prove.R)
+call_prover <- function(set, spec_file, rdir, nonce, log) {
+  t0 <- Sys.time()
+  code <- system2("Rscript", c("framework/formal/prove.R", set, shQuote(spec_file), shQuote(rdir)),
+                  stdout = log, stderr = log,
+                  env = c(paste0("EPI_ROOT=", normalizePath(".")), paste0("EPI_FORMAL_NONCE=", nonce)))
+  list(code = code, secs = round(as.numeric(difftime(Sys.time(), t0, units = "secs")), 2))
+}
 
 # ---------------------------------------------------------------------------
 # set up a new run or resume an existing one
@@ -43,6 +56,16 @@ if (length(args) && args[1] == "--resume") {
 
   errs <- check_spec(spec, contracts)
   if (length(errs)) { cat("INVALID SPEC\n", paste(" -", errs, collapse = "\n"), "\n"); quit(save = "no", status = EXIT[["invalid"]]) }
+  # formal preflight: Z3 'spec' obligations on the spec as given, before a run folder exists
+  pre_dir <- tempfile("epi-preflight-"); dir.create(pre_dir)
+  pre_nonce <- rand_hex(16)
+  pre <- call_prover("spec", spec_path, pre_dir, pre_nonce, file.path(pre_dir, "spec_formal.log"))
+  fe <- check_formal(pre_dir, "spec", contracts$formal_spec, pre_nonce, pre$code)
+  if (length(fe)) {
+    cat("INVALID SPEC (formal preflight, Z3)\n", paste(" -", fe, collapse = "\n"), "\n")
+    cat(" (SMT-LIB file:", file.path(pre_dir, "formal", "spec.smt2"), ")\n")
+    quit(save = "no", status = EXIT[["invalid"]])
+  }
   if (eval_mode && !grepl("/(evals/cases|tests)/", normalizePath(spec_path)))
     die_usage("--eval is only allowed for specs under evals/cases/ or tests/; real analyses go through checkpoints")
   if (!file.exists(spec$data$raw_path)) die_usage(paste("raw data not found:", spec$data$raw_path))
@@ -51,13 +74,20 @@ if (length(args) && args[1] == "--resume") {
   dir.create(out_root, recursive = TRUE, showWarnings = FALSE)
   run_dir <- file.path(out_root, run_id)
   if (file.exists(run_dir) || !dir.create(run_dir)) die_usage(paste("run folder exists or cannot be created:", run_dir))
-  for (d in c("input", "stages", "checkpoints", "approvals")) dir.create(file.path(run_dir, d))
+  for (d in c("input", "stages", "checkpoints", "approvals", "formal")) dir.create(file.path(run_dir, d))
 
   raw_snap <- file.path(run_dir, "input", "raw.csv")
   if (!file.copy(spec$data$raw_path, raw_snap)) die_usage("could not snapshot raw data")
   snap_spec <- spec; snap_spec$data$raw_path <- raw_snap
   write_yaml(snap_spec, file.path(run_dir, "input", "spec.yaml"))
   Sys.chmod(file.path(run_dir, "input", c("raw.csv", "spec.yaml")), "0444")
+
+  # formal record of the preflight, on the snapshot (the file the run actually uses)
+  spec_nonce <- rand_hex(16)
+  sp <- call_prover("spec", file.path(run_dir, "input", "spec.yaml"), run_dir, spec_nonce, file.path(run_dir, "spec_formal.log"))
+  fe <- check_formal(run_dir, "spec", contracts$formal_spec, spec_nonce, sp$code)
+  if (length(fe)) die_usage(paste("formal preflight failed on the snapshot:", paste(fe, collapse = "; ")))
+  Sys.chmod(file.path(run_dir, "formal", paste0("spec", c(".smt2", ".out", ".json"))), "0444")
 
   ch <- code_hashes()
   manifest <- list(
@@ -68,7 +98,8 @@ if (length(args) && args[1] == "--resume") {
     raw_md5 = md5(raw_snap), raw_bytes = file.size(raw_snap),
     raw_lines = length(readLines(raw_snap, warn = FALSE)),
     code_digest = code_digest(ch), code_files = ch, git = git_identity(),
-    contracts_version = contracts$version, r_version = R.version.string, packages = package_versions())
+    contracts_version = contracts$version, r_version = R.version.string, packages = package_versions(),
+    solver = fromJSON(file.path(run_dir, "formal", "spec.json"))$solver, formal_spec = formal_digest(run_dir, "spec"))
   write_json(manifest, file.path(run_dir, "manifest.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA)
   resuming <- FALSE
 }
@@ -87,10 +118,13 @@ integrity_errors <- function() {
   if (md5(file.path(run_dir, "input", "raw.csv")) != manifest$raw_md5) e <- c(e, "input/raw.csv changed")
   if (md5(spec_snap) != manifest$spec_md5) e <- c(e, "input/spec.yaml changed")
   if (code_digest() != manifest$code_digest) e <- c(e, "pipeline code changed during the run")
+  if (!same_json(formal_digest(run_dir, "spec"), manifest$formal_spec)) e <- c(e, "formal/spec.* changed")
   for (s in completed_stages()) {
     rec <- fromJSON(file.path(run_dir, "stages", paste0(s, ".json")), simplifyVector = FALSE)
     if (!same_json(outputs_digest(run_dir, stage_of(contracts, s)), rec$outputs))
       e <- c(e, sprintf("outputs of '%s' changed after validation", s))
+    if (!same_json(formal_digest(run_dir, s), rec$formal))
+      e <- c(e, sprintf("formal results of '%s' changed after verification", s))
   }
   e
 }
@@ -125,7 +159,7 @@ if (resuming) {
     ap <- fromJSON(ap_path, simplifyVector = FALSE)
     cp <- fromJSON(file.path(run_dir, "checkpoints", paste0(last, ".json")), simplifyVector = FALSE)
     now <- list(raw_md5 = manifest$raw_md5, spec_md5 = manifest$spec_md5, code_digest = code_digest(),
-                outputs = outputs_digest(run_dir, stage_of(contracts, last)))
+                outputs = outputs_digest(run_dir, stage_of(contracts, last)), formal = formal_digest(run_dir, last))
     if (!same_json(ap$hashes, now) || !same_json(cp$hashes, now))
       finish("failed", sprintf("approval for '%s' does not match the current artifacts; review again", last))
     log_event(event = "approval_verified", stage = last, approver = ap$approver)
@@ -171,23 +205,41 @@ for (name in todo) {
   ie <- integrity_errors(); if (length(ie)) { cat("INTEGRITY\n"); finish("integrity_failure", sprintf("during validation of '%s'", name), ie) }
   if (length(ve)) { cat("INVALID\n"); finish("failed", sprintf("validation of '%s' failed", name), ve) }
 
+  # Z3: the stage's proof obligations (framework/formal/theory/<stage>.smt2)
+  unlink(file.path(run_dir, "formal", paste0(name, c(".smt2", ".out", ".json"))))
+  fnonce <- rand_hex(16)
+  pr <- call_prover(name, spec_snap, run_dir, fnonce, file.path(run_dir, paste0(stage$dir, "_formal.log")))
+  fe <- check_formal(run_dir, name, stage$formal, fnonce, pr$code)
+  log_event(event = "stage_formal", stage = name, exit_code = pr$code, seconds = pr$secs, problems = fe)
+  ie <- integrity_errors(); if (length(ie)) { cat("INTEGRITY\n"); finish("integrity_failure", sprintf("during formal verification of '%s'", name), ie) }
+  if (length(fe)) { cat("UNPROVED\n"); finish("failed", sprintf("formal verification of '%s' failed (see formal/%s.json)", name, name), fe) }
+
   outs <- outputs_digest(run_dir, stage)
-  write_json(list(stage = name, validated = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"), outputs = outs),
+  fdig <- formal_digest(run_dir, name)
+  write_json(list(stage = name, validated = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"), outputs = outs, formal = fdig),
              file.path(run_dir, "stages", paste0(name, ".json")), auto_unbox = TRUE, pretty = TRUE)
-  Sys.chmod(list.files(file.path(run_dir, stage$dir), full.names = TRUE), "0444")
+  Sys.chmod(list.files(file.path(run_dir, stage$dir), full.names = TRUE, recursive = TRUE), "0444")
+  Sys.chmod(file.path(run_dir, "formal", paste0(name, c(".smt2", ".out", ".json"))), "0444")
   cat("ok\n")
 
   if (name %in% unlist(spec$checkpoints) && !eval_mode) {
-    hashes <- list(raw_md5 = manifest$raw_md5, spec_md5 = manifest$spec_md5, code_digest = code_digest(), outputs = outs)
+    hashes <- list(raw_md5 = manifest$raw_md5, spec_md5 = manifest$spec_md5, code_digest = code_digest(), outputs = outs, formal = fdig)
     write_json(list(stage = name, created = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"), hashes = hashes),
                file.path(run_dir, "checkpoints", paste0(name, ".json")), auto_unbox = TRUE, pretty = TRUE)
+    formal_line <- sprintf("- `formal/%s.json`: %d Z3 obligations discharged (instance: `formal/%s.smt2`)",
+                           name, length(stage$formal), name)
     review <- switch(name,
+      protocol = c("- `00_protocol/protocol.md`: is this the question you want answered (PECO, time frame,",
+                   "  effect measure, decision rule)? It is locked from here on.",
+                   "- `00_protocol/question.json`: the operational definitions the analysis will apply",
+                   "- `00_protocol/data_dictionary.csv`: definitions of every variable the run will produce"),
       clean = c("- `01_clean/cleaning_report.json`: are the counts plausible?",
                 "- `01_clean/flags.csv`: anomalies that need a decision",
                 "- `01_clean/ledger.csv`: every transformation, for spot checks"),
       model = c("- `03_model/estimates.csv` and `03_model/model_report.json`: fit window, warnings,",
                 "  and the onset-completeness diagnostic (`completeness_trend`)"),
       sprintf("- `%s/`", stage$dir))
+    review <- c(review, formal_line)
     writeLines(c(sprintf("# Checkpoint after stage: %s", name), "",
       "The run is paused. A **human** reviews the outputs below and approves in a terminal:", "", review, "",
       "Approve (human only, needs an interactive terminal):", "",

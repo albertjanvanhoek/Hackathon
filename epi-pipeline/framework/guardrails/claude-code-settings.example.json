@@ -8,7 +8,8 @@
       "Bash(Rscript evals/simulate.R)",
       "Bash(Rscript evals/calibration.R:*)",
       "Bash(Rscript tests/run_adversarial.R:*)",
-      "Bash(Rscript framework/lint_skills.R)"
+      "Bash(Rscript framework/lint_skills.R)",
+      "Bash(Rscript framework/check_requirements.R)"
     ],
     "deny": [
       "Bash(Rscript framework/approve.R:*)",
@@ -28,14 +29,25 @@
       "Write(epi-pipeline/evals/cases/**)",
       "Write(epi-pipeline/framework/**)",
       "Write(epi-pipeline/skills/*/scripts/validate.R)",
-      "Write(epi-pipeline/tests/**)"
+      "Write(epi-pipeline/tests/**)",
+      "Edit(epi-pipeline/dictionary.yaml)",
+      "Edit(epi-pipeline/requirements.yaml)",
+      "Write(epi-pipeline/dictionary.yaml)",
+      "Write(epi-pipeline/requirements.yaml)",
+      "Write(epi-pipeline/contracts.yaml)",
+      "Write(epi-pipeline/run_pipeline.R)"
     ]
   },
   "hooks": {
     "PreToolUse": [
       {
         "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash",
-        "hooks": [ { "type": "command", "command": "python3 epi-pipeline/framework/guardrails/protect_paths.py" } ]
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 epi-pipeline/framework/guardrails/protect_paths.py"
+          }
+        ]
       }
     ]
   }

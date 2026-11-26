@@ -1,0 +1,147 @@
+# Architecture v0.2: a formal question, Z3 from start to finish, FAIR by design
+
+*Written before the implementation (26 Nov 2026) and updated where the implementation refined it.*
+
+This document describes how v0.2 extends the v0.1 framework (harness, contracts, independent
+validators, hash-bound human approvals) with three things:
+
+1. a **formal research question** in PECO form that is fixed before any data is processed and
+   that actually determines what is computed;
+2. **Z3 (SMT-LIB 2) formalisation from start to finish**: every step, from the spec to the
+   published package, carries proof obligations that the harness discharges with Z3;
+3. a **FAIR package**: every completed run ends in an RO-Crate 1.2 with the dataset, the data
+   dictionary, the research materials, the metadata and the Z3 formalisation.
+
+The full request is broken down into numbered requirements in `requirements.yaml`
+(rendered as `docs/REQUIREMENTS.md`). `Rscript framework/check_requirements.R` proves with Z3
+that every requirement is implemented by existing files and verified by an existing check,
+obligation or probe.
+
+## 1. Pipeline shape
+
+```
+spec.yaml ──► PREFLIGHT ──► protocol ─► clean ─► analyse ─► model ─► visualise ─► report ─► package
+ (PECO +       schema +      PECO,      ...       ...        ...       ...          ...     RO-Crate 1.2
+  fair)        Z3 'spec'     data dict.                                                     06_package/crate/
+                  │             │         │         │          │         │           │         │
+                  ▼             ▼         ▼         ▼          ▼         ▼           ▼         ▼
+            formal/spec   formal/protocol  ...  (one SMT-LIB file + Z3 result per step)  formal/package
+                                │                   │
+                          checkpoint           checkpoints (clean, model) — human, hash-bound
+                     (question locked before
+                      any data is cleaned)
+```
+
+After every stage the harness requires, in this order:
+exit code 0 → contract check → independent validator (`validation.json`, nonce) →
+**Z3 obligations** (`formal/<stage>.json`, nonce) → integrity of inputs, code, earlier
+outputs and earlier formal results. A stage passes only if all of them pass.
+
+## 2. The formal research question (PECO)
+
+The spec gets a `question:` block. Each element has three layers:
+
+| Layer | Where | Example (population) |
+|---|---|---|
+| plain language | `spec.yaml` → `question.*.description` | "Unique recorded cases … notified by the cutoff" |
+| operational definition, bound to data-dictionary variables and spec values | `00_protocol/question.json` | `district ∈ {North,…}`, `sex ∈ {m,f,unknown}`, `age_years: all`, deduplicated `case_id` |
+| formal predicate (SMT-LIB) | `formal/protocol.smt2`, reused in later steps | `(define-fun in_population ((d String) (s String) (ak Bool) (a Real)) Bool …)` |
+
+PECO for the implemented question type `growth_trend`:
+
+- **P** — unique recorded cases (deduplicated case id) in the linelist, notified by the cutoff,
+  restricted by `districts`, `sex` and `age_years` (each `all` or a subset). The restriction is
+  applied in `analyse` and the formal predicate is evaluated by Z3 against the data.
+- **E / C** — symptom onset on day *t+1* versus day *t*, within the fit window (the time frame).
+- **O** — number of population cases with a known, plausible onset date per onset day.
+- **Effect measure** — log incidence-rate ratio per day (= growth rate *r*), 95% interval;
+  derived: doubling/halving time, R (Wallinga–Lipsitch, generation interval from the spec).
+- **Missing outcome timing** (cases without onset date) — excluded from the counts, monitored
+  by the completeness diagnostic; drift downgrades the verdict (fixed rule, not configurable).
+- **Decision rule** — fixed in `framework/formal/theory/core.smt2`; Z3 proves it is a partition.
+
+The `protocol` stage reads **only the spec**: the question and data dictionary are produced and
+approved (checkpoint) before the data are touched, which makes the question a pre-registration
+bound by hash to everything that follows.
+
+## 3. Z3 from start to finish
+
+### 3.1 Components (`framework/formal/`, protected like the rest of `framework/`)
+
+| File | Role |
+|---|---|
+| `theory/core.smt2` | shared definitions: verdict datatype, decision rule, claim-licensing rules |
+| `theory/<set>.smt2` | proof obligations per step (`spec`, `protocol`, `clean`, `analyse`, `model`, `visualise`, `report`, `package`, `requirements`), each annotated `;; @obligation id=… kind=… expect=…` |
+| `facts.R` | **independent** fact extraction: reads the run's artifacts (never a stage's account of itself where an upstream source exists) and writes SMT-LIB declarations |
+| `smt.R` | SMT-LIB emitters (exact decimals, escaped strings, dates as day numbers), Z3 runner, result parser |
+| `prove.R` | `Rscript framework/formal/prove.R <set> <spec> <run_dir>` → `formal/<set>.smt2` (self-contained: facts + theory + obligations), `formal/<set>.out` (raw Z3 output), `formal/<set>.json` (per obligation: expected, got, passed) |
+
+Every instance file runs unchanged with `z3 formal/<set>.smt2` (or another SMT-LIB 2.6 solver).
+
+### 3.2 Kinds of obligation
+
+| kind | expect | meaning |
+|---|---|---|
+| `consistency` | `sat` | the facts (and theory) are satisfiable — the **vacuity guard**: every set starts with `facts_consistent`, otherwise anything would "prove" |
+| `theorem` | `unsat` | a universal statement, independent of data (negation is unsatisfiable) |
+| `instance` | `unsat` | a property of this run's artifacts (negation unsatisfiable given the facts) |
+| `witness` | `sat` | a non-entailment: e.g. the data do **not** entail "the outbreak is growing" |
+
+`unknown` or a timeout fails the obligation.
+
+### 3.3 Obligations per step
+
+| Step | What Z3 checks |
+|---|---|
+| `spec` (preflight) | cross-field consistency of the spec: onset window ordered, truncation shorter than the observation window, age bands start at 0, strictly increasing and reaching `age_max`, generation interval positive, drift threshold in (0,1], explicit fit window outside the truncated period, population subsets drawn from the reference lists, the population is non-vacuous (witness), checkpoints are stage names |
+| `protocol` | **theorems**: the decision rule is a partition (exactly one verdict for every interval and drift flag); each verdict licenses exactly its claim; an outbreak-level claim is never entailed by the data alone; doubling/halving times are positive and ordered for every sign pattern; R is on the same side of 1 as r for any strictly increasing R(r) with R(0)=1. **Instance**: `question.json`'s population equals the spec's, exposure and comparator are distinct and one day apart, the time frame is the specified one, the dictionary has exactly the contract's columns, every PECO variable is in it, and its categorical domains equal the spec's |
+| `clean` | raw rows = clean + duplicates + rows without id (counted from the raw file and the ledger); ids unique; every value in the dictionary domain (district, sex, age range, onset and report dates within range) |
+| `analyse` | the population count **equals the formal population predicate evaluated over the cleaned records**; the daily outcome series equals, per day, the predicate-restricted count of onset-dated records; weekly = sum of daily per ISO week; series contiguous to the cutoff; completeness proportions within [0,1] |
+| `model` | interval ordering; doubling vs halving matches the sign of r; durations positive and equal to log 2/abs(r) at the matching bounds; R on the right side of 1 and monotone in r; fit window inside the observation period and outside the truncated days; window as specified |
+| `visualise` | plotted weekly data equal the weekly incidence; total plotted equals the outcome total; exactly the weeks overlapping the truncated period are marked incomplete |
+| `report` | the reported verdict is the one entailed by the interval and the drift flag; every claim in the headline is licensed by the verdict; an outbreak-level claim is not entailed (witness) |
+| `package` | required contents present; every file in the crate is described and every described file exists; checksums match; every table has a dictionary entry for every column and lists its variables; required metadata present (RO-Crate 1.2, Process Run Crate, licence, creator, date, keywords, research question); every earlier step's formal result passed and is included; row-level policy respected; one complete provenance action per stage |
+| `requirements` | every requirement in `requirements.yaml` is implemented by existing files and verified by an existing check, obligation or probe |
+
+### 3.4 What Z3 does not do
+
+Z3 does not fit the model. The statistical refit stays in the model validator. Estimates are
+floating point; Z3 receives their exact decimal expansion and checks relations between them
+with stated tolerances. Instance obligations are only as good as the fact extraction, which is
+why `facts.R` lives in the protected framework and reads upstream sources. These limits are
+repeated in the README under "Not verified / known limits".
+
+## 4. FAIR by design: the RO-Crate
+
+`06_package/crate/` is an RO-Crate 1.2 (`ro-crate-metadata.json`, `ro-crate-preview.html`)
+following the Process Run Crate profile conventions. Paths inside the crate mirror the run
+folder, so every reference in the manifest, log and report still resolves.
+
+| Content | Paths in the crate |
+|---|---|
+| Dataset | `input/raw.csv`, `01_clean/*.csv` (row level, only if `fair.row_level_data: include`; otherwise described by checksum with access conditions), `02_analyse/*`, `03_model/*`, `04_visualise/*_data.csv` |
+| Data dictionary | `00_protocol/data_dictionary.csv` (human), `00_protocol/data_dictionary.json` (Frictionless Table Schema); every CSV entity links its variables (`variableMeasured`) |
+| Research materials | `00_protocol/question.json`, `00_protocol/protocol.md`, `input/spec.yaml`, `materials/` (contracts, dictionary schema, harness, skills with scripts, framework code) |
+| Metadata and provenance | `ro-crate-metadata.json` (one `CreateAction` per stage and per formal step, `ReviewAction` per human approval), `manifest.json`, `log.jsonl`, `stages/`, `checkpoints/`, `approvals/`, validations, logs |
+| Z3 formalisation | `formal/theory/*.smt2`, `formal/<set>.smt2` (self-contained instances), `formal/<set>.out`, `formal/<set>.json`, `formal/verify.sh` (re-runs Z3 on every instance and compares with the recorded output) |
+| Report | `05_report/report.md`, `report.html`, `results.json`, figures |
+
+Licence, creators (with ORCID), keywords and an optional identifier come from the spec's
+`fair:` block. The package stage is a normal stage: contract, independent validator and Z3
+obligations. Its own verification record stays in the run folder (`formal/package.*`) because a
+crate cannot contain the checksums of its own verification.
+
+## 5. Changes to existing parts
+
+| Part | Change |
+|---|---|
+| `contracts.yaml` | v0.2: stages `protocol` and `package`; `formal:` obligation ids per stage; `formal_spec:` for preflight; spec schema for `question.*` and `fair.*` |
+| `dictionary.yaml` (new) | variable definitions for every contract table (type, unit, domain, missing coding, PECO role) |
+| `run_pipeline.R`, `framework/lib.R` | Z3 preflight; formal step after each validator; formal results in stage records, integrity checks and checkpoint hashes; recursive output digests |
+| `framework/approve.R` | approval bound to the formal results as well |
+| `framework/lint_skills.R`, `SKILL_STANDARD.md`, template | new section `## Formal obligations`; every listed obligation must exist in the theory |
+| `skills/epi-analyse` | applies the population restriction |
+| `skills/epi-report` | PECO section, formal-verification section; validator checks both |
+| `skills/epi-pipeline` | orchestrator covers drafting the PECO and the `fair:` block, the protocol checkpoint and the crate |
+| `tests/`, `evals/` | probes for every new guarantee; eval specs carry the new blocks |
+| guardrails, tool policy, CI | `dictionary.yaml`, `requirements.yaml` protected; CI installs Z3 and runs the requirements proof |

@@ -3,6 +3,42 @@ analysis:
   question: Is the outbreak growing, and how fast?
   disease: Simulated respiratory pathogen
   analyst: to be filled in
+question:
+  type: growth_trend
+  text: Among recorded cases of the simulated respiratory pathogen in the five districts,
+    notified by the data cutoff, by what factor did the daily number of recorded cases
+    with a known onset date change from one onset day to the next within the fit window,
+    and is that change distinguishable from no change?
+  population:
+    description: Unique recorded cases (deduplicated by case id) in the surveillance
+      linelist, notified by the data cutoff, all districts, all sexes, all ages.
+    districts: all
+    sex: all
+    age_years: all
+  exposure:
+    description: Symptom onset on day t+1 within the fit window.
+  comparator:
+    description: Symptom onset on day t (one day earlier) within the fit window.
+  outcome:
+    description: Number of population cases with a known, plausible symptom onset
+      date per onset day.
+  effect_measure: log_incidence_rate_ratio_per_day
+  confidence_level: 0.95
+fair:
+  title: Evaluation case clean_growth
+  description: 'Worked example of the epi-pipeline on a simulated linelist: cleaning,
+    incidence, growth rate, figures and a report, with a formal research question
+    and Z3 proof obligations.'
+  license: https://spdx.org/licenses/CC-BY-4.0
+  creators:
+  - name: to be filled in
+  keywords:
+  - outbreak analysis
+  - growth rate
+  - reproduction number
+  - linelist
+  - simulated data
+  row_level_data: include
 data:
   raw_path: evals/cases/clean_growth/raw.csv
   cutoff_date: '2026-02-18'
@@ -61,5 +97,6 @@ model:
     sd: 2.0
   completeness_drift_threshold: 0.1
 checkpoints:
+- protocol
 - clean
 - model

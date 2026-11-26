@@ -1,55 +1,118 @@
-# epi-pipeline v0.1 — a framework for agent-run outbreak analysis
+# epi-pipeline v0.2 — a framework for agent-run outbreak analysis
 
-An end-to-end pipeline from a raw linelist to a report, built from SKILL.md files with
-deterministic R scripts, driven by a harness that decides — independently of the stages —
-whether a run is valid. v0.1 rebuilds the framework after an adversarial review
-(24 Nov 2026) showed that v0 could pass every validator while producing wrong or
-over-claimed results.
+An end-to-end pipeline from a raw linelist to a report and a FAIR package, built from SKILL.md
+files with deterministic R scripts, driven by a harness that decides — independently of the
+stages — whether a run is valid. v0.1 rebuilt the framework after an adversarial review
+(24 Nov 2026). **v0.2** (26 Nov 2026) adds a formal research question (PECO), Z3 proof
+obligations from the spec to the published package, and an RO-Crate as the output of every run.
+Design: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The request, formalised and traced:
+[`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md).
 
 ```
-                 contracts.yaml (stages, outputs, required checks, spec schema)
+ contracts.yaml (stages, outputs, checks, obligations, spec schema)   dictionary.yaml   framework/formal/theory/*.smt2
                                    │
-spec ─► preflight ─► clean ─► analyse ─► model ─► visualise ─► report ─► results.json ─► report.md
-            │          │         │         │          │           │
-            │      [contract check + independent validator + integrity check after every stage]
-            │          │                   │
-            │     checkpoint           checkpoint  ──►  human approves in a terminal (hash-bound)
-            │                                            ──►  run_pipeline.R --resume <run_dir>
-       manifest.json: input snapshot hashes, code digest, git commit, package versions
+spec ─► preflight ─► protocol ─► clean ─► analyse ─► model ─► visualise ─► report ─► package ─► 06_package/crate/
+ (PECO,  schema +     PECO +                                                          RO-Crate 1.2
+  fair)  Z3 'spec'    data dictionary
+            │            │         │         │         │          │          │         │
+            │   [contract check + independent validator + Z3 obligations + integrity check after every stage]
+            │            │         │                   │
+            │       checkpoint  checkpoint        checkpoint  ──►  human approves in a terminal (hash-bound)
+            │    (question locked                              ──►  run_pipeline.R --resume <run_dir>
+            │     before any data)
+       manifest.json: input snapshot hashes, code digest, git commit, package versions, solver version
 ```
 
-## The framework in five parts
+## The framework in seven parts
 
 | Part | Where | What it guarantees |
 |---|---|---|
-| **Skill standard** | `framework/SKILL_STANDARD.md`, `framework/skill_template/`, `framework/lint_skills.R` | every stage states its estimand and what it must *not* be used to claim; validators recompute from upstream data instead of trusting the stage; each skill lists failure probes. Lint enforces the mechanical parts. |
-| **Contracts** | `contracts.yaml` | outputs with columns, required check ids, and a spec schema — enforced by the harness itself. |
-| **Harness** | `run_pipeline.R`, `framework/lib.R` | spec preflight; read-only input snapshot; a stage passes only with exit 0 **and** a fresh, complete, passing `validation.json`; integrity of inputs, code and validated outputs checked after every stage and before every exit; unique run ids; manifest. |
-| **Approvals** | `framework/approve.R` | human-only (terminal confirmation); bound to hashes of inputs, spec, code and reviewed outputs; `--resume` refuses on any mismatch. `--eval` (no checkpoints) is refused for real specs. |
-| **Tool-use policy** | `framework/TOOL_POLICY.md`, `framework/guardrails/` | what agents may and may not run or edit; Claude Code permissions + hook example; an honest table of which layer prevents and which only detects. |
+| **Skill standard** | `framework/SKILL_STANDARD.md`, `framework/skill_template/`, `framework/lint_skills.R` | every stage states its estimand and what it must *not* be used to claim; validators recompute from upstream data; every stage has formal obligations; each skill lists failure probes. Lint enforces the mechanical parts. |
+| **Contracts and dictionary** | `contracts.yaml`, `dictionary.yaml` | outputs with columns, required check ids, required Z3 obligation ids, spec schema; a definition for every column — enforced by the harness and proved by Z3. |
+| **Formal question** | spec `question:`, `skills/epi-protocol` | PECO with plain-language, operational and SMT-LIB layers, fixed before data processing and approved by a human. |
+| **Z3 layer** | `framework/formal/` | SMT-LIB 2.6 obligations for every step, independent fact extraction, vacuity guard, self-contained re-runnable instances. |
+| **Harness** | `run_pipeline.R`, `framework/lib.R` | spec preflight (schema + Z3); read-only input snapshot; a stage passes only with exit 0 **and** a fresh passing `validation.json` **and** a fresh `formal/<stage>.json` with every obligation discharged; integrity of inputs, code, validated outputs and formal results after every stage; unique run ids; manifest. |
+| **Approvals** | `framework/approve.R` | human-only (terminal confirmation); bound to hashes of inputs, spec, code, reviewed outputs and their Z3 results; `--resume` refuses on any mismatch. `--eval` is refused for real specs. |
+| **FAIR package** | `skills/fair-package` | RO-Crate 1.2 with dataset, data dictionary, research materials, provenance metadata and the Z3 formalisation; validated and formally verified like any stage. |
 
-Measurement: `evals/` (scored synthetic cases, an accepted baseline that never moves by
-itself, multi-seed calibration) and `tests/` (29 adversarial probes, one or more per
-review finding).
+Plus the tool-use policy (`framework/TOOL_POLICY.md`, `framework/guardrails/`). Measurement:
+`evals/` (scored synthetic cases, an accepted baseline that never moves by itself, multi-seed
+calibration), `tests/` (50 adversarial probes) and `framework/check_requirements.R`.
 
 ## Quick start
 
-R ≥ 4.1 with `yaml`, `jsonlite`, `ggplot2`; Python 3 for the hook; pandoc optional (HTML report).
+R ≥ 4.1 with `yaml`, `jsonlite`, `ggplot2`; **Z3** on the PATH (`apt install z3`, `brew install z3`
+or `pip install z3-solver`; tested with 4.8.12); Python 3 for the hook; `sha256sum` or `shasum`;
+pandoc optional (HTML report).
 
 ```bash
 cd epi-pipeline
-Rscript framework/lint_skills.R                       # skills meet the standard
-Rscript tests/run_adversarial.R                       # 29 probes, ~2 min
+Rscript framework/lint_skills.R                       # skills and formal theories meet the standard
+Rscript framework/check_requirements.R                # Z3: every requirement implemented and verified
+Rscript tests/run_adversarial.R                       # 50 probes, ~6 min
 Rscript evals/score.R                                 # scoreboard vs accepted baseline
 Rscript evals/calibration.R                           # bias / coverage over 200 seeds per scenario
 
-Rscript run_pipeline.R specs/example_outbreak.yaml    # pauses after 'clean'
+Rscript run_pipeline.R specs/example_outbreak.yaml    # pauses after 'protocol' (the question)
 # human, in a terminal:
-Rscript framework/approve.R outputs/<run_id> clean --by "Your Name"
-Rscript run_pipeline.R --resume outputs/<run_id>      # pauses after 'model'; approve again, resume again
+Rscript framework/approve.R outputs/<run_id> protocol --by "Your Name"
+Rscript run_pipeline.R --resume outputs/<run_id>      # pauses after 'clean'; approve, resume; pauses after 'model'; approve, resume
+# result: outputs/<run_id>/05_report/report.md and the RO-Crate outputs/<run_id>/06_package/crate/
+sh outputs/<run_id>/06_package/crate/formal/verify.sh # anyone can re-check the Z3 results from the crate
 ```
 
-Exit codes: 0 completed · 1 failed · 2 paused · 3 integrity failure · 4 invalid spec.
+Exit codes: 0 completed · 1 failed (stage, validator or Z3) · 2 paused · 3 integrity failure · 4 invalid spec (schema or Z3 preflight).
+
+## The formal research question (PECO)
+
+The spec's `question:` block defines population (unique recorded cases notified by the cutoff,
+restricted by `districts`, `sex`, `age_years`), exposure and comparator (onset on day t+1 vs t
+within the time frame), outcome (population cases with a known onset date per day), effect
+measure (`log_incidence_rate_ratio_per_day` = r) and confidence level. The `protocol` stage
+resolves it — from the spec alone — into `00_protocol/question.json` (operational definitions,
+time frame, derived quantities, handling of missing onset dates, the fixed decision rule,
+licensed and unlicensed claims, assumptions), `protocol.md` and the data dictionary, and the
+run pauses for a human to lock the question. The population restriction is applied in
+`analyse`, and Z3 proves that every count equals the formal predicate `in_population`
+(`framework/formal/theory/peco.smt2`) evaluated over the cleaned records.
+
+## Z3 from start to finish
+
+Every step has proof obligations in `framework/formal/theory/<step>.smt2`; `framework/formal/prove.R`
+extracts facts from the run (protected code, upstream sources), writes a self-contained
+`formal/<step>.smt2`, runs Z3 and records `formal/<step>.{out,json}`. Kinds: `consistency` and
+`witness` expect `sat`, `theorem` and `instance` expect `unsat` (negation asserted); every set
+opens with the vacuity guard `facts_consistent`.
+
+| Step | Obligations | Examples |
+|---|---|---|
+| spec (preflight) | 10 | fit window outside the truncated days; age bands cover [0, age_max]; population lists drawn from the reference lists; population non-vacuous |
+| protocol | 13 (5 theorems) | the decision rule is a partition; each verdict licenses one claim; outbreak claims need an untestable assumption; duration and R lemmas; question.json = spec; dictionary = contract |
+| clean | 6 | raw rows reconciled from the raw file and the ledger; values in their dictionary domains |
+| analyse | 6 | counts = population predicate over the records, per day and per report week; weekly = sum of daily |
+| model | 9 | interval ordering; doubling/halving vs sign; log 2/abs(r) at the matching bounds; R on the side of 1; window as specified |
+| visualise | 4 | plotted = weekly incidence; incomplete weeks marked exactly |
+| report | 5 | verdict entailed by the evidence; every claim licensed; outbreak claim not entailed |
+| package | 9 | every file described and checksummed; every column in the dictionary; formal results included and passed; row-level policy; provenance per stage |
+
+Each `formal_*` probe neutralises the stage validator and shows that Z3 alone rejects the error.
+
+## FAIR by design: the RO-Crate
+
+`06_package/crate/` is an RO-Crate 1.2 (`ro-crate-metadata.json`, `ro-crate-preview.html`,
+`README.md`) following the Process Run Crate 0.5 conventions. Paths mirror the run folder.
+
+- **Dataset**: input snapshot and cleaned tables (only with `fair.row_level_data: include`,
+  otherwise described by checksum as withheld), all derived tables.
+- **Data dictionary**: `00_protocol/data_dictionary.csv` and `.json` (Frictionless Table Schema);
+  every table entity lists its variables (`variableMeasured`).
+- **Research materials**: question, protocol, spec, and under `materials/` the harness,
+  contracts, dictionary schema, framework code and all skills.
+- **Metadata**: title, description, date, licence, creators, keywords, the research question
+  (PECO), `sha256` and size of every file, one `CreateAction` per stage, validator and formal
+  set, one `ReviewAction` per approval.
+- **Z3 formalisation**: `formal/theory/`, the instances, Z3 output and results of `spec` …
+  `report`, and `formal/verify.sh`.
 
 ## What the report may claim
 
@@ -59,7 +122,7 @@ if the share of cases with a known onset date changes over the fit window, the v
 `uncertain_observation` and the headline says the trend may reflect reporting. See
 `skills/epi-report/SKILL.md`.
 
-## Review findings and what changed
+## Review findings (v0.1) and what changed
 
 | Finding | Change | Probe(s) |
 |---|---|---|
@@ -82,6 +145,26 @@ through the new harness and now gives `uncertain_observation`.
 
 ## Not verified / known limits
 
+- Z3 does not fit the model: the statistical refit is done by the model validator. Estimates are
+  floating point; Z3 checks relations between their exact decimal expansions (durations to 1e-9).
+- Instance obligations are only as good as the fact extraction (`framework/formal/facts.R`);
+  it is protected and reads upstream sources, but it is R code, not a proof.
+- The report's claims are classified by literal phrases; an outbreak-level claim worded
+  differently from the patterns in `classify_claims()` would not be detected by Z3 (the
+  report is rendered from `results.json`, so this matters only for edited reports).
+- The free-text PECO descriptions are not checked against the operational definitions; a human
+  does that at the `protocol` checkpoint.
+- Only question type `growth_trend` is implemented.
+- RO-Crate validation with an external validator (roc-validator 0.14, `--offline`) passed every
+  RO-Crate 1.2 check except the two that must download the JSON-LD context, which this
+  environment could not reach. The Process Run Crate profile was not validated externally here;
+  CI runs both validators (informational).
+- The package step's own Z3 result stays in the run folder (`formal/package.*`): a crate cannot
+  contain the checksums of its own verification.
+- The `analyse` instance grows with the number of distinct record patterns (district, sex, age,
+  onset day, report week). Tested once with 13,125 raw rows (9,501 patterns): Z3 took 4 s for
+  that step. Not tested on large surveillance datasets.
+
 - The hook matches text and can be bypassed; only OS-level read-only permissions *prevent*
   writes (see `framework/TOOL_POLICY.md`). Not set up here.
 - The approver's name is not authenticated; terminal confirmation is a practical barrier.
@@ -95,11 +178,15 @@ through the new harness and now gives `uncertain_observation`.
 
 | Path | What |
 |---|---|
-| `contracts.yaml` | stage contracts and spec schema |
+| `contracts.yaml` | stage contracts (checks and Z3 obligations) and spec schema |
+| `dictionary.yaml` | variable definitions for every contract table |
+| `requirements.yaml` | the v0.2 request as traced requirements (rendered in `docs/REQUIREMENTS.md`) |
 | `run_pipeline.R` | harness |
-| `framework/` | lib, validator helper, approve, lint, skill standard and template, tool policy, guardrails |
+| `framework/` | lib, validator helper, approve, lint, requirements check, skill standard and template, tool policy, guardrails |
+| `framework/formal/` | Z3 layer: `smt.R`, `facts.R`, `prove.R`, `theory/*.smt2` |
 | `skills/epi-pipeline/` | orchestrator skill for agents |
-| `skills/epi-{clean,analyse,model,visualise,report}/` | `SKILL.md`, `scripts/run.R`, `scripts/validate.R` |
+| `skills/epi-{protocol,clean,analyse,model,visualise,report}/`, `skills/fair-package/` | `SKILL.md`, `scripts/run.R`, `scripts/validate.R` |
+| `docs/` | architecture and requirements |
 | `specs/` | analysis specs |
 | `evals/` | `simulate.R`, `cases/`, `expected.yaml`, `score.R`, `calibration.R`, results |
 | `tests/` | `run_adversarial.R`, `adversarial/probes.R` |

@@ -38,18 +38,37 @@ check_spec <- function(spec, contracts) {
       list    = length(v) >= (rule[["min_length"]] %||% 0),
       map     = is.list(v) && all(rule[["required_keys"]] %in% names(v)),
       enum    = length(v) == 1 && v %in% unlist(rule[["values"]]),
+      all_or_list  = identical(v, "all") || (length(v) >= 1 && is.atomic(unlist(v)) && is.character(unlist(v))),
+      all_or_range = identical(v, "all") || (is.numeric(unlist(v)) && length(unlist(v)) == 2 && all(is.finite(unlist(v)))),
       FALSE)
     if (!isTRUE(ok)) { add("%s: invalid value %s (expected %s%s)", path,
                            paste(format(unlist(v)), collapse = ","), rule[["type"]],
                            if (!is.null(rule[["values"]])) paste0(" in {", paste(unlist(rule[["values"]]), collapse = ", "), "}") else "")
                        next }
     if (!is.null(rule[["pattern"]]) && !grepl(rule[["pattern"]], v)) add("%s: does not match %s", path, rule[["pattern"]])
-    if (!is.null(rule[["min"]]) && v < rule[["min"]]) add("%s: %s < %s", path, v, rule[["min"]])
-    if (!is.null(rule[["max"]]) && v > rule[["max"]]) add("%s: %s > %s", path, v, rule[["max"]])
-    if (!is.null(rule[["min_exclusive"]]) && v <= rule[["min_exclusive"]]) add("%s: must be > %s", path, rule[["min_exclusive"]])
+    scalar_num <- rule[["type"]] %in% c("integer", "number")
+    if (scalar_num && !is.null(rule[["min"]]) && v < rule[["min"]]) add("%s: %s < %s", path, v, rule[["min"]])
+    if (scalar_num && !is.null(rule[["max"]]) && v > rule[["max"]]) add("%s: %s > %s", path, v, rule[["max"]])
+    if (scalar_num && !is.null(rule[["min_exclusive"]]) && v <= rule[["min_exclusive"]]) add("%s: must be > %s", path, rule[["min_exclusive"]])
     if (isTRUE(rule[["increasing"]]) && any(diff(unlist(v)) <= 0)) add("%s: must be strictly increasing", path)
     if (isTRUE(rule[["values_from_stages"]]) && !all(unlist(v) %in% stage_names(contracts)))
       add("%s: unknown stage(s) %s", path, paste(setdiff(unlist(v), stage_names(contracts)), collapse = ","))
+    if (rule[["type"]] == "all_or_list" && !identical(v, "all")) {
+      allowed <- c(if (!is.null(rule[["values_from"]])) unlist(get_path(spec, rule[["values_from"]])),
+                   if (!is.null(rule[["values_from_keys"]])) names(get_path(spec, rule[["values_from_keys"]])),
+                   unlist(rule[["extra_values"]]))
+      bad <- setdiff(unlist(v), allowed)
+      if (length(bad)) add("%s: unknown value(s) %s", path, paste(bad, collapse = ","))
+    }
+    if (rule[["type"]] == "all_or_range" && !identical(v, "all")) {
+      r <- unlist(v); hi <- if (!is.null(rule[["max_from"]])) get_path(spec, rule[["max_from"]]) else Inf
+      if (r[1] > r[2]) add("%s: range must be [min, max] with min <= max", path)
+      if (!is.null(rule[["min"]]) && r[1] < rule[["min"]]) add("%s: lower bound below %s", path, rule[["min"]])
+      if (is.numeric(hi) && r[2] > hi) add("%s: upper bound above %s", path, hi)
+    }
+    if (!is.null(rule[["item_required_keys"]]))
+      for (i in seq_along(v)) if (!is.list(v[[i]]) || !all(rule[["item_required_keys"]] %in% names(v[[i]])))
+        add("%s[%d]: needs keys %s", path, i, paste(rule[["item_required_keys"]], collapse = ", "))
   }
   # cross-field rules
   lo <- get_path(spec, "reference.plausible_onset_min"); hi <- get_path(spec, "data.cutoff_date")
@@ -73,7 +92,7 @@ check_spec <- function(spec, contracts) {
 
 # ---- code identity and manifest --------------------------------------------
 code_files <- function() {
-  f <- c("run_pipeline.R", "contracts.yaml",
+  f <- c("run_pipeline.R", "contracts.yaml", "dictionary.yaml",
          list.files("framework", recursive = TRUE, full.names = TRUE),
          list.files("skills", recursive = TRUE, full.names = TRUE))
   sort(f[file.exists(f) & !grepl("(^|/)tests/fixtures/", f)])
@@ -94,9 +113,40 @@ package_versions <- function(pkgs = c("yaml", "jsonlite", "ggplot2"))
   as.list(setNames(vapply(pkgs, function(p) tryCatch(as.character(packageVersion(p)), error = function(e) NA_character_), ""), pkgs))
 
 outputs_digest <- function(run_dir, stage) {
-  f <- sort(list.files(file.path(run_dir, stage$dir), full.names = TRUE))
-  f <- f[basename(f) != "validation.json"]
-  as.list(setNames(md5(f), basename(f)))
+  d <- file.path(run_dir, stage$dir)
+  rel <- sort(list.files(d, recursive = TRUE, all.files = TRUE, no.. = TRUE))
+  rel <- rel[rel != "validation.json"]
+  as.list(setNames(md5(file.path(d, rel)), rel))
+}
+
+# formal results of one set (run_dir/formal/<set>.{smt2,out,json})
+formal_digest <- function(run_dir, set) {
+  f <- file.path(run_dir, "formal", paste0(set, c(".smt2", ".out", ".json")))
+  as.list(setNames(ifelse(file.exists(f), md5(f), "missing"), basename(f)))
+}
+
+# ---- formal result check: like validation, exit code alone is never enough ----
+check_formal <- function(run_dir, set, required, nonce, exit_code) {
+  p <- file.path(run_dir, "formal", paste0(set, ".json"))
+  errs <- character()
+  if (exit_code != 0) errs <- c(errs, sprintf("prover exit code %d", exit_code))
+  if (!file.exists(p)) return(c(errs, sprintf("formal/%s.json missing", set)))
+  v <- tryCatch(fromJSON(p, simplifyVector = FALSE), error = function(e) NULL)
+  if (is.null(v)) return(c(errs, sprintf("formal/%s.json is not valid JSON", set)))
+  if (!identical(v$set, set)) errs <- c(errs, "formal result belongs to another set")
+  if (!identical(v$nonce, nonce)) errs <- c(errs, "formal result is stale (nonce mismatch)")
+  if (length(v$errors)) errs <- c(errs, paste("prover errors:", paste(unlist(v$errors), collapse = " | ")))
+  ob <- v$obligations
+  if (!length(ob)) return(c(errs, "no obligations discharged"))
+  ids <- vapply(ob, function(o) o$id %||% "", "")
+  ok  <- vapply(ob, function(o) isTRUE(o$passed) && identical(o$got, o$expect), TRUE)
+  if (!isTRUE(v$passed)) errs <- c(errs, "formal verdict is not passed")
+  if (any(!ok)) errs <- c(errs, paste("obligations not discharged:", paste(sprintf("%s (expected %s, got %s)", ids[!ok],
+      vapply(ob[!ok], function(o) o$expect %||% "?", ""), vapply(ob[!ok], function(o) o$got %||% "?", "")), collapse = ", ")))
+  missing <- setdiff(unlist(required), ids)
+  if (length(missing)) errs <- c(errs, paste("required obligations absent:", paste(missing, collapse = ", ")))
+  if (!identical(ids[1], "facts_consistent")) errs <- c(errs, "first obligation must be the vacuity guard facts_consistent")
+  errs
 }
 
 # ---- structural output check (harness, independent of the stage validator) --

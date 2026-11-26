@@ -48,7 +48,17 @@ Recomputes from the raw snapshot, never from `cleaning_report.json`:
 - `codes_standard`: sex, district and age within their domains.
 - `ledger_covers_changes`: every value that differs from its raw string has a ledger entry with that result.
 
+## Formal obligations
+`framework/formal/theory/clean.smt2`, discharged by Z3 after the validator; counts come from the raw snapshot and the ledger, not from `cleaning_report.json`:
+- `facts_consistent`: vacuity guard.
+- `rows_reconciled`: raw rows = clean + duplicates + rows without id; ledger removals equal the counts from the raw file.
+- `case_ids_unique`: every case id once.
+- `categorical_values_in_domain`: every district and sex value in its dictionary domain.
+- `age_in_domain`: ages numeric and within [0, age_max].
+- `dates_in_domain`: onset and report dates ISO and within [plausible_onset_min, cutoff].
+
 ## Failure probes
+- `formal_clean_domain_violation`: a district outside the reference list written to clean.csv with a matching ledger entry; Z3 must refuse it.
 - `clean_drop_case`: deletes a case and adjusts the stage's own counts; must fail.
 - `clean_silent_normalisation`: removes ledger entries; must fail.
 

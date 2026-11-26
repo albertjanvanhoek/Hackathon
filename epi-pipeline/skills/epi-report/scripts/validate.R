@@ -67,6 +67,30 @@ V$check("no_case_ids", !length(leaked),
                 length(ids) - length(checkable), length(leaked),
                 if (length(leaked)) paste0(": ", paste(head(leaked, 3), collapse = ", ")) else ""))
 
+# research question: stated exactly as fixed in the protocol
+Q <- jsonlite::fromJSON(V$path("00_protocol", "question.json"), simplifyVector = FALSE)
+V$safe("question_stated", {
+  rq <- res$research_question
+  identical(rq$text, Q$text) && identical(rq$population, Q$population$description) &&
+    identical(rq$exposure, Q$exposure$description) && identical(rq$comparator, Q$comparator$description) &&
+    identical(rq$outcome, Q$outcome$description) && identical(rq$effect_measure, Q$effect_measure$id) &&
+    md[match("## Research question", md) + 2] == Q$text &&
+    all(vapply(c(Q$population$description, Q$exposure$description, Q$comparator$description, Q$outcome$description),
+               function(x) grepl(x, txt, fixed = TRUE), TRUE))
+}, "question text and PECO descriptions equal 00_protocol/question.json")
+
+# formal summary: read the Z3 results independently and compare with the table in the report
+V$safe("formal_summary_matches", {
+  sets <- c("spec", "protocol", "clean", "analyse", "model", "visualise")
+  rows <- vapply(sets, function(s) {
+    f <- jsonlite::fromJSON(V$path("formal", paste0(s, ".json")), simplifyVector = FALSE)
+    kinds <- vapply(f$obligations, `[[`, "", "kind")
+    ok <- isTRUE(f$passed) && all(vapply(f$obligations, function(o) identical(o$got, o$expect), TRUE))
+    sprintf("| %s | %d | %d | %s |", s, length(f$obligations), sum(kinds == "theorem"), if (ok) "all discharged" else "FAILED")
+  }, "")
+  all(rows %in% md) && !any(grepl("| FAILED |", md, fixed = TRUE))
+}, "one row per formal set, recomputed from formal/<set>.json")
+
 if (file.exists(V$path("05_report", "report.html")))
   V$check("html_consistent", file.size(V$path("05_report", "report.html")) > 1000 &&
             grepl(substr(res$headline, 1, 40), paste(readLines(V$path("05_report", "report.html"), warn = FALSE), collapse = " "), fixed = TRUE))

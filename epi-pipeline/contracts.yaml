@@ -1,9 +1,34 @@
 # Machine-readable stage contracts and spec schema.
 # The harness (run_pipeline.R) enforces this file itself, independently of the
 # stage validators. Changing it is a team decision (it is protected for agents).
-version: "0.1"
+#
+# Per stage: outputs (with columns), required validator checks, and required formal
+# obligations ('formal'): ids of obligations in framework/formal/theory/<stage>.smt2 that Z3
+# must discharge after the validator passes. 'formal_spec' is checked before a run starts.
+version: "0.2"
+
+formal_spec: [facts_consistent, onset_window_ordered, truncation_shorter_than_observation,
+              age_bands_cover_range, generation_interval_positive, drift_threshold_in_unit_interval,
+              fit_window_valid, population_within_reference, population_nonvacuous, checkpoints_are_stages]
 
 stages:
+  - name: protocol
+    skill: skills/epi-protocol
+    dir: 00_protocol
+    reads: [input/spec.yaml]
+    outputs:
+      question.json: null
+      protocol.md: null
+      data_dictionary.csv: [file, variable, title, description, type, unit, format, domain, missing, peco_role]
+      data_dictionary.json: null
+    required_checks: [question_matches_spec, peco_complete, dictionary_matches_contract,
+                      peco_variables_in_dictionary, dictionary_csv_matches_json, protocol_renders_question]
+    formal: [facts_consistent, verdict_rule_partition, verdict_licenses_one_primary_claim,
+             outbreak_claim_requires_untestable_assumption, outbreak_claim_not_entailed_by_data,
+             duration_positive_ordered, R_same_side_of_one, population_matches_spec,
+             exposure_comparator_contrast, time_frame_within_observation, dictionary_matches_contract,
+             peco_variables_in_dictionary, dictionary_domains_match_spec]
+
   - name: clean
     skill: skills/epi-clean
     dir: 01_clean
@@ -15,18 +40,22 @@ stages:
       cleaning_report.json: null
     required_checks: [columns_match_contract, raw_rows_reconciled, case_ids_match_raw,
                       onset_in_range, codes_standard, ledger_covers_changes]
+    formal: [facts_consistent, rows_reconciled, case_ids_unique, categorical_values_in_domain,
+             age_in_domain, dates_in_domain]
 
   - name: analyse
     skill: skills/epi-analyse
     dir: 02_analyse
-    reads: [01_clean/clean.csv]
+    reads: [01_clean/clean.csv, 00_protocol/question.json]
     outputs:
       incidence_daily.csv: [date, cases]
       incidence_weekly.csv: [week_start, iso_week, cases]
       completeness_weekly.csv: [report_week_start, iso_week, n_cases, n_with_onset, prop_with_onset]
       summary.json: null
-    required_checks: [daily_recomputed, weekly_recomputed, strata_recomputed,
+    required_checks: [population_recomputed, daily_recomputed, weekly_recomputed, strata_recomputed,
                       completeness_recomputed, ends_at_cutoff]
+    formal: [facts_consistent, population_count_matches_predicate, daily_outcome_matches_predicate,
+             daily_series_contiguous_to_cutoff, weekly_is_sum_of_daily, completeness_matches_predicate]
 
   - name: model
     skill: skills/epi-model
@@ -38,6 +67,9 @@ stages:
       model_report.json: null
     required_checks: [parameters_unique, growth_rate_refit, R_recomputed,
                       duration_recomputed, fit_matches_incidence, window_excludes_truncation]
+    formal: [facts_consistent, estimate_table_well_formed, intervals_ordered, duration_matches_sign,
+             duration_consistent_with_r, duration_positive_ordered, R_side_of_one,
+             window_within_observation, window_as_specified]
 
   - name: visualise
     skill: skills/epi-visualise
@@ -49,6 +81,7 @@ stages:
       growth_fit.png: null
       figures.json: null
     required_checks: [png_valid, plotted_data_recomputed, all_cases_plotted]
+    formal: [facts_consistent, epicurve_equals_weekly, epicurve_total_equals_outcome, incomplete_weeks_marked]
 
   - name: report
     skill: skills/epi-report
@@ -58,10 +91,28 @@ stages:
       results.json: null
       report.md: null
     required_checks: [verdict_recomputed, headline_matches_verdict, numbers_bound_to_estimates,
-                      caveats_present, figures_resolve, no_case_ids]
+                      caveats_present, figures_resolve, no_case_ids, question_stated, formal_summary_matches]
+    formal: [facts_consistent, verdict_entailed_by_evidence, headline_makes_one_primary_claim,
+             claims_licensed_by_verdict, outbreak_claim_not_entailed]
 
-# Spec schema, checked before any stage runs ("preflight").
-# type: string | date | integer | number | list | map | enum
+  - name: package
+    skill: skills/fair-package
+    dir: 06_package
+    reads: ["*"]
+    outputs:
+      crate/ro-crate-metadata.json: null
+      crate/ro-crate-preview.html: null
+      crate/README.md: null
+      package_report.json: null
+    required_checks: [metadata_is_rocrate_1_2, files_match_metadata, checksums_recomputed,
+                      dictionary_covers_tables, contents_complete, row_level_policy, provenance_complete,
+                      formal_results_copied]
+    formal: [facts_consistent, required_contents_present, every_file_described, checksums_match,
+             tables_fully_described, required_metadata_present, upstream_formal_passed,
+             row_level_policy_respected, provenance_covers_stages]
+
+# Spec schema, checked before any stage runs ("preflight"), followed by the Z3 'spec' set.
+# type: string | date | integer | number | list | map | enum | all_or_list | all_or_range
 spec_schema:
   analysis.id:                          {type: string, pattern: "^[A-Za-z0-9_-]+$"}
   analysis.question:                    {type: string}
@@ -81,3 +132,20 @@ spec_schema:
   model.generation_interval.sd:         {type: number, min_exclusive: 0, max: 60}
   model.completeness_drift_threshold:   {type: number, min_exclusive: 0, max: 1}
   checkpoints:                          {type: list, values_from_stages: true}
+  question.type:                        {type: enum, values: [growth_trend]}
+  question.text:                        {type: string}
+  question.population.description:      {type: string}
+  question.population.districts:        {type: all_or_list, values_from: reference.districts, extra_values: [unknown]}
+  question.population.sex:              {type: all_or_list, values_from_keys: reference.sex_codes}
+  question.population.age_years:        {type: all_or_range, min: 0, max_from: reference.age_max}
+  question.exposure.description:        {type: string}
+  question.comparator.description:      {type: string}
+  question.outcome.description:         {type: string}
+  question.effect_measure:              {type: enum, values: [log_incidence_rate_ratio_per_day]}
+  question.confidence_level:            {type: enum, values: [0.95]}
+  fair.title:                           {type: string}
+  fair.description:                     {type: string}
+  fair.license:                         {type: string, pattern: "^https?://"}
+  fair.creators:                        {type: list, min_length: 1, item_required_keys: [name]}
+  fair.keywords:                        {type: list, min_length: 1}
+  fair.row_level_data:                  {type: enum, values: [include, reference_only]}

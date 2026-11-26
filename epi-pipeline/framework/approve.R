@@ -4,7 +4,8 @@
 #   Rscript framework/approve.R <run_dir> <stage> --by "Name" [--note "text"]
 #
 # Writes <run_dir>/approvals/<stage>.json binding the approval to the hashes of the
-# input data, spec, pipeline code and the stage outputs that were reviewed.
+# input data, spec, pipeline code, the stage outputs that were reviewed and the stage's
+# Z3 results (formal/<stage>.*).
 # Any later change to those invalidates the approval (run_pipeline.R --resume refuses).
 #
 # The confirmation is read from the controlling terminal (/dev/tty). Agent shells
@@ -32,7 +33,8 @@ if (file.exists(file.path(run_dir, "approvals", paste0(stage_name, ".json")))) r
 now <- list(raw_md5 = md5(file.path(run_dir, "input", "raw.csv")),
             spec_md5 = md5(file.path(run_dir, "input", "spec.yaml")),
             code_digest = code_digest(),
-            outputs = outputs_digest(run_dir, stage_of(contracts, stage_name)))
+            outputs = outputs_digest(run_dir, stage_of(contracts, stage_name)),
+            formal = formal_digest(run_dir, stage_name))
 cp <- fromJSON(cp_path, simplifyVector = FALSE)
 if (now$raw_md5 != manifest$raw_md5 || now$spec_md5 != manifest$spec_md5) refuse("input data or spec changed since the run started")
 if (!same_json(cp$hashes, now)) refuse("artifacts changed since the checkpoint was created; start a new run")

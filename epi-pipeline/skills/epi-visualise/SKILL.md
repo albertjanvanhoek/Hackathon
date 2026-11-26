@@ -34,6 +34,13 @@ See `contracts.yaml` → `visualise`. `epicurve_data.csv` is the exact data draw
   incomplete-week status; growth plot data equal the daily incidence.
 - `all_cases_plotted`: every figure plots all cases with an onset date.
 
+## Formal obligations
+`framework/formal/theory/visualise.smt2`, discharged by Z3 after the validator:
+- `facts_consistent`: vacuity guard.
+- `epicurve_equals_weekly`: the plotted weeks are the weekly incidence weeks, with the same counts.
+- `epicurve_total_equals_outcome`: the total drawn equals the outcome total.
+- `incomplete_weeks_marked`: exactly the weeks overlapping the truncated period are marked incomplete.
+
 ## Failure probes
 - `visualise_garbage_png`: replaces the figures with text files; must fail.
 

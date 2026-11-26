@@ -15,6 +15,14 @@ crep <- fromJSON(rd("01_clean", "cleaning_report.json"))
 smry <- fromJSON(rd("02_analyse", "summary.json"))
 est  <- read.csv(rd("03_model", "estimates.csv"))
 mrep <- fromJSON(rd("03_model", "model_report.json"))
+Q    <- fromJSON(rd("00_protocol", "question.json"), simplifyVector = FALSE)
+formal_sets <- c("spec", "protocol", "clean", "analyse", "model", "visualise")
+formal <- lapply(formal_sets, function(s) {
+  f <- fromJSON(rd("formal", paste0(s, ".json")), simplifyVector = FALSE)
+  kinds <- vapply(f$obligations, `[[`, "", "kind")
+  list(set = s, passed = isTRUE(f$passed), n_obligations = length(f$obligations),
+       n_theorems = sum(kinds == "theorem"), solver = f$solver, file = paste0("formal/", s, ".smt2"))
+})
 approvals <- lapply(list.files(rd("approvals"), pattern = "\\.json$", full.names = TRUE),
                     function(p) { a <- fromJSON(p); a[c("stage", "approver", "time", "method")] })
 
@@ -39,8 +47,19 @@ interpretation <- switch(verdict,
   uncertain = "No conclusion about the direction of the outbreak can be drawn from these data.",
   "This describes the outbreak itself only if case ascertainment and the share of cases with a known onset date were stable over the fit window; no change in onset-date completeness was detected.")
 
+op <- Q$population$operational
 results <- list(
   run_id = manifest$run_id, mode = manifest$mode, question = spec$analysis$question,
+  research_question = list(
+    text = Q$text,
+    population = Q$population$description,
+    population_operational = sprintf("districts: %s; sex: %s; age: %s",
+      if (isTRUE(op$districts_all)) "all" else paste(unlist(op$districts), collapse = ", "),
+      if (isTRUE(op$sex_all)) "all" else paste(unlist(op$sex), collapse = ", "),
+      if (isTRUE(op$age_all)) "all" else paste(unlist(op$age_range), collapse = " to ")),
+    exposure = Q$exposure$description, comparator = Q$comparator$description, outcome = Q$outcome$description,
+    effect_measure = Q$effect_measure$id, time_frame_end = Q$time_frame$end),
+  formal = formal,
   disease = spec$analysis$disease, cutoff_date = spec$data$cutoff_date,
   estimand = mrep$estimand, verdict = verdict, headline = headline, interpretation = interpretation,
   estimates = est, fit = mrep[c("fit_window", "n_days", "n_cases_in_window", "right_truncation_days", "dispersion")],
@@ -65,9 +84,16 @@ issues <- res$cleaning$flags_by_issue
 approval_lines <- if (res$mode == "evaluation") "- Evaluation run: checkpoints skipped, no human approval." else
   if (length(res$approvals)) sprintf("- Approved: %s by %s at %s (%s)", res$approvals$stage, res$approvals$approver,
                                      res$approvals$time, res$approvals$method) else "- No checkpoints in this run."
+rq <- res$research_question
+fm <- res$formal
 lines <- c(
   sprintf("# %s", res$question), "",
   sprintf("*%s; data extracted %s; run `%s`*", res$disease, res$cutoff_date, res$run_id), "",
+  "## Research question", "", rq$text, "",
+  md_table(data.frame(element = c("Population", "Exposure", "Comparator", "Outcome", "Effect measure"),
+                      definition = c(sprintf("%s (%s)", rq$population, rq$population_operational), rq$exposure,
+                                     rq$comparator, rq$outcome, sprintf("`%s`, time frame ending %s", rq$effect_measure, rq$time_frame_end)))), "",
+  "Full protocol, fixed before data processing: `00_protocol/protocol.md`.", "",
   "## Key finding", "", res$headline, "", res$interpretation, "",
   sprintf("What was estimated: %s.", res$estimand), "",
   "## Estimates", "",
@@ -91,6 +117,12 @@ lines <- c(
           res$cleaning$n_raw, res$cleaning$n_clean, res$cleaning$n_duplicates_removed,
           res$cleaning$n_conflicting_duplicates, res$cleaning$n_excluded, res$cleaning$n_transformations, res$cleaning$n_flags), "",
   if (length(issues)) md_table(data.frame(flag = names(issues), n = unlist(issues))) else "No anomalies flagged.", "",
+  "## Formal verification", "",
+  "Proof obligations discharged with Z3 for every step so far (SMT-LIB instances in `formal/`, re-runnable with `z3`):", "",
+  md_table(data.frame(set = fm$set, obligations = as.character(fm$n_obligations), theorems = as.character(fm$n_theorems),
+                      result = ifelse(fm$passed, "all discharged", "FAILED"))), "",
+  sprintf("Solver: %s. The obligations of this report (verdict and claims licensed by the evidence) and of the FAIR package are discharged after it is written: `formal/report.json`, `formal/package.json`.",
+          fm$solver[1]), "",
   "## Provenance", "",
   sprintf("- Input data md5 `%s`, spec md5 `%s` (snapshots in `input/`, verified by the harness after every stage)",
           res$provenance$raw_md5, res$provenance$spec_md5),

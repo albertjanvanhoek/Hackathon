@@ -1,0 +1,165 @@
+# The request of 26 Nov 2026, formalised as numbered requirements.
+# Every requirement names the files that implement it and the checks that verify it:
+#   check:<stage>/<id>          a required validator check in contracts.yaml
+#   obligation:<set>/<id>       a Z3 obligation in framework/formal/theory/<set>.smt2
+#   probe:<id>                  an adversarial probe in tests/adversarial/probes.R
+#   script:<path>               an executable check (lint, evaluation)
+# `Rscript framework/check_requirements.R` proves with Z3 (theory/requirements.smt2) that every
+# part of the request has requirements, and that every requirement is implemented and verified.
+# Changing this file is a team decision (it is protected for agents).
+version: "0.2"
+
+request: >-
+  Within this pipeline I would like to work with a formal research question (PECO) which is
+  as well defined as possible. And I would like to work with Z3 formalisation from start to
+  finish. So please first think about an architecture to integrate Z3 formalisation, from start
+  to finish, and then implement it. On top make the pipeline FAIR by design - this means that
+  the output has an RO-Crate style output. Thus the dataset, the data dictionary, the research
+  materials, the meta data, and on top the Z3 formalisation. Adapt everything that is required.
+  (Formalise this full request so nothing will be forgotten.)
+
+requirements:
+  # ---- formal research question (PECO) -----------------------------------------------------
+  - id: Q1
+    group: question
+    text: The spec holds a structured research question with population, exposure, comparator, outcome, effect measure and confidence level, checked before the run starts.
+    implemented_by: [contracts.yaml, specs/example_outbreak.yaml, framework/lib.R]
+    verified_by: [probe:spec_population_unknown_district, check:protocol/peco_complete, obligation:spec/population_within_reference]
+  - id: Q2
+    group: question
+    text: Every PECO element has three layers - plain text, an operational definition bound to data-dictionary variables, and an SMT-LIB predicate.
+    implemented_by: [skills/epi-protocol/scripts/run.R, framework/formal/theory/peco.smt2, framework/formal/theory/core.smt2]
+    verified_by: [check:protocol/question_matches_spec, check:protocol/peco_variables_in_dictionary, obligation:protocol/population_matches_spec, obligation:protocol/peco_variables_in_dictionary]
+  - id: Q3
+    group: question
+    text: The question is as well defined as possible - population unit and restrictions, exposure/comparator contrast of one day, outcome measurement, time frame, effect measure with derived quantities, handling of missing outcome timing, fixed decision rule, licensed and unlicensed claims, assumptions.
+    implemented_by: [skills/epi-protocol/scripts/run.R, skills/epi-protocol/SKILL.md]
+    verified_by: [check:protocol/peco_complete, obligation:protocol/exposure_comparator_contrast, obligation:protocol/time_frame_within_observation, obligation:spec/population_nonvacuous]
+  - id: Q4
+    group: question
+    text: The question is fixed before any data is processed - the protocol stage reads only the spec, and a human approves it at a hash-bound checkpoint.
+    implemented_by: [contracts.yaml, skills/epi-protocol/scripts/run.R, run_pipeline.R, framework/approve.R]
+    verified_by: [probe:approval_requires_terminal, probe:resume_after_output_change, probe:formal_result_changed_at_checkpoint]
+  - id: Q5
+    group: question
+    text: The computation follows the question - the population restriction is applied, and Z3 proves that the counts equal the formal population predicate evaluated over the cleaned records.
+    implemented_by: [skills/epi-analyse/scripts/run.R, framework/formal/facts.R, framework/formal/theory/analyse.smt2]
+    verified_by: [check:analyse/population_recomputed, obligation:analyse/population_count_matches_predicate, obligation:analyse/daily_outcome_matches_predicate, probe:analyse_population_ignored, probe:formal_analyse_population_predicate, probe:analyse_population_restricted]
+  - id: Q6
+    group: question
+    text: The report states the question and scopes the conclusion to the estimand; Z3 proves that the verdict follows from the evidence and that every claim is licensed.
+    implemented_by: [skills/epi-report/scripts/run.R, framework/formal/theory/report.smt2]
+    verified_by: [check:report/question_stated, obligation:report/verdict_entailed_by_evidence, obligation:report/claims_licensed_by_verdict, probe:formal_report_outbreak_claim]
+
+  # ---- Z3 from start to finish ---------------------------------------------------------------
+  - id: Z1
+    group: z3
+    text: An architecture document describes the Z3 integration from start to finish before the implementation.
+    implemented_by: [docs/ARCHITECTURE.md]
+    verified_by: [script:docs/ARCHITECTURE.md]
+  - id: Z2
+    group: z3
+    text: Every step - spec preflight, protocol, clean, analyse, model, visualise, report, package - has proof obligations in SMT-LIB 2.6 discharged by Z3.
+    implemented_by: [framework/formal/prove.R, framework/formal/theory/spec.smt2, framework/formal/theory/protocol.smt2, framework/formal/theory/clean.smt2, framework/formal/theory/analyse.smt2, framework/formal/theory/model.smt2, framework/formal/theory/visualise.smt2, framework/formal/theory/report.smt2, framework/formal/theory/package.smt2]
+    verified_by: [script:framework/lint_skills.R, probe:formal_spec_age_bands, probe:formal_clean_domain_violation, probe:formal_model_window_shifted, probe:formal_package_tampered]
+  - id: Z3
+    group: z3
+    text: The harness enforces the obligations - a stage passes only with a fresh result in which every required obligation got its expected answer; unknown or timeout is failure.
+    implemented_by: [run_pipeline.R, framework/lib.R, contracts.yaml]
+    verified_by: [probe:formal_unknown_fails, probe:formal_stale_result]
+  - id: Z4
+    group: z3
+    text: A vacuity guard (facts_consistent, expected sat) opens every obligation set.
+    implemented_by: [framework/formal/theory/spec.smt2, framework/lib.R, framework/lint_skills.R]
+    verified_by: [probe:formal_vacuity_guard, obligation:clean/facts_consistent]
+  - id: Z5
+    group: z3
+    text: Facts are extracted independently by protected framework code from upstream artifacts, not from a stage's account of itself.
+    implemented_by: [framework/formal/facts.R]
+    verified_by: [probe:formal_analyse_population_predicate, obligation:clean/rows_reconciled]
+  - id: Z6
+    group: z3
+    text: Data-free theorems cover the decision rule, claim licensing, durations and R.
+    implemented_by: [framework/formal/theory/protocol.smt2, framework/formal/theory/core.smt2]
+    verified_by: [obligation:protocol/verdict_rule_partition, obligation:protocol/verdict_licenses_one_primary_claim, obligation:protocol/outbreak_claim_requires_untestable_assumption, obligation:protocol/duration_positive_ordered, obligation:protocol/R_same_side_of_one]
+  - id: Z7
+    group: z3
+    text: Every instance file is self-contained and re-runnable with plain z3; the solver version is recorded.
+    implemented_by: [framework/formal/prove.R, framework/formal/smt.R]
+    verified_by: [probe:package_verify_script]
+  - id: Z8
+    group: z3
+    text: Formal results are bound into integrity checks and approvals.
+    implemented_by: [run_pipeline.R, framework/approve.R, framework/lib.R]
+    verified_by: [probe:formal_result_changed_at_checkpoint]
+
+  # ---- FAIR by design: RO-Crate ----------------------------------------------------------------
+  - id: F1
+    group: fair
+    text: Every completed run ends in an RO-Crate 1.2 (06_package/crate) following the Process Run Crate conventions.
+    implemented_by: [skills/fair-package/scripts/run.R, contracts.yaml]
+    verified_by: [check:package/metadata_is_rocrate_1_2, obligation:package/required_metadata_present]
+  - id: F2
+    group: fair
+    text: The crate contains the dataset (raw snapshot if allowed, cleaned and derived tables).
+    implemented_by: [skills/fair-package/scripts/run.R]
+    verified_by: [check:package/contents_complete, obligation:package/required_contents_present]
+  - id: F3
+    group: fair
+    text: The crate contains a data dictionary covering every column of every table, human and machine readable (CSV and Frictionless Table Schema), linked from each table entity.
+    implemented_by: [dictionary.yaml, skills/epi-protocol/scripts/run.R, skills/fair-package/scripts/run.R]
+    verified_by: [check:package/dictionary_covers_tables, obligation:package/tables_fully_described, obligation:protocol/dictionary_matches_contract, probe:protocol_dictionary_missing_column]
+  - id: F4
+    group: fair
+    text: The crate contains the research materials - protocol, spec, contracts, dictionary schema, harness, framework code and skills.
+    implemented_by: [skills/fair-package/scripts/run.R]
+    verified_by: [check:package/contents_complete, obligation:package/required_contents_present]
+  - id: F5
+    group: fair
+    text: The crate carries metadata - name, description, date, licence, creators, keywords, research question; every file with type, size and sha256.
+    implemented_by: [skills/fair-package/scripts/run.R, specs/example_outbreak.yaml]
+    verified_by: [check:package/checksums_recomputed, obligation:package/checksums_match, obligation:package/every_file_described, probe:package_tampered_file, probe:package_undescribed_file]
+  - id: F6
+    group: fair
+    text: Provenance - one action per stage, validator and formal set, and per human approval.
+    implemented_by: [skills/fair-package/scripts/run.R]
+    verified_by: [check:package/provenance_complete, obligation:package/provenance_covers_stages]
+  - id: F7
+    group: fair
+    text: The crate carries the Z3 formalisation - theory, instances, solver output, results and a verification script.
+    implemented_by: [skills/fair-package/scripts/run.R]
+    verified_by: [check:package/formal_results_copied, obligation:package/upstream_formal_passed, probe:package_verify_script]
+  - id: F8
+    group: fair
+    text: Access to row-level data is explicit in the spec - include, or reference_only with checksum-described withheld entities.
+    implemented_by: [contracts.yaml, skills/fair-package/scripts/run.R, framework/formal/theory/package.smt2]
+    verified_by: [check:package/row_level_policy, obligation:package/row_level_policy_respected, probe:package_row_level_leak, probe:package_reference_only_withholds]
+  - id: F9
+    group: fair
+    text: Packaging is a stage like the others - contract, independent validator, Z3 obligations - with a human-readable preview.
+    implemented_by: [skills/fair-package/SKILL.md, skills/fair-package/scripts/validate.R, framework/formal/theory/package.smt2]
+    verified_by: [script:framework/lint_skills.R, check:package/files_match_metadata]
+
+  # ---- adapt everything ---------------------------------------------------------------------------
+  - id: A1
+    group: adapt
+    text: Every framework part is adapted - contracts, harness, lib, approve, lint, skill standard and template, all stage skills and the orchestrator, tool policy, guardrails, evaluation specs, probes, CI and documentation.
+    implemented_by: [contracts.yaml, run_pipeline.R, framework/lib.R, framework/approve.R, framework/lint_skills.R, framework/SKILL_STANDARD.md, framework/skill_template/SKILL.md, framework/TOOL_POLICY.md, framework/guardrails/protect_paths.py, framework/guardrails/claude-code-settings.example.json, skills/epi-pipeline/SKILL.md, evals/simulate.R, ../.github/workflows/epi-pipeline.yml, README.md]
+    verified_by: [script:framework/lint_skills.R, script:tests/run_adversarial.R]
+  - id: A2
+    group: adapt
+    text: The v0.1 guarantees still hold - all earlier probes and evaluation criteria pass.
+    implemented_by: [tests/adversarial/probes.R, evals/score.R]
+    verified_by: [script:evals/score.R, probe:clean_drop_case, probe:completeness_drift_headline, probe:hook_blocks_known_bypasses]
+  - id: A3
+    group: adapt
+    text: Honest limits - what Z3 does not verify and what was not tested here are documented.
+    implemented_by: [README.md, docs/ARCHITECTURE.md]
+    verified_by: [script:README.md]
+
+  # ---- formalise the request -----------------------------------------------------------------------
+  - id: R1
+    group: formalise_request
+    text: The request is formalised as numbered requirements with implementation and verification, and coverage is proved mechanically with Z3.
+    implemented_by: [requirements.yaml, framework/check_requirements.R, framework/formal/theory/requirements.smt2, docs/REQUIREMENTS.md]
+    verified_by: [obligation:requirements/every_request_part_covered, obligation:requirements/every_requirement_implemented, obligation:requirements/every_requirement_verified, probe:requirements_trace_detects_gap]

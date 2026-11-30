@@ -16,6 +16,9 @@ unlink(crate, recursive = TRUE); dir.create(crate, recursive = TRUE)
 rd <- function(...) file.path(run_dir, ...)
 contracts <- read_yaml(file.path(root, "contracts.yaml"))
 manifest <- fromJSON(rd("manifest.json"), simplifyVector = FALSE)
+# components that ran (evaluation runs may disable some: manifest.json components; architecture.yaml)
+TOGGLES <- c("contract_check", "validator", "z3", "semantic", "integrity")
+ON <- setNames(vapply(TOGGLES, function(t) is.null(manifest$components) || !identical(manifest$components[[t]], FALSE), TRUE), TOGGLES)
 Q <- fromJSON(rd("00_protocol", "question.json"), simplifyVector = FALSE)
 dd <- read.csv(rd("00_protocol", "data_dictionary.csv"), colClasses = "character", na.strings = character(0))
 fair <- spec$fair
@@ -61,6 +64,7 @@ material_src <- c("run_pipeline.R", "contracts.yaml", "dictionary.yaml",
                   file.path("framework", list.files(file.path(root, "framework"), recursive = TRUE, pattern = "\\.(R|md|py|json)$")),
                   file.path("skills", list.files(file.path(root, "skills"), recursive = TRUE)))
 for (f in material_src) copied <- c(copied, put(file.path(root, f), file.path("materials", f)))
+if (ON[["z3"]]) {
 theory <- list.files(file.path(root, "framework", "formal", "theory"), pattern = "\\.smt2$")
 for (f in theory) copied <- c(copied, put(file.path(root, "framework", "formal", "theory", f), file.path("formal", "theory", f)))
 
@@ -90,8 +94,10 @@ writeLines(c(
   "run folder as `formal/package.*`: a crate cannot contain the checksums of its own verification."),
   file.path(crate, "formal", "README.md"))
 copied <- c(copied, "formal/README.md")
+}
 
 # semantic layer: ontology, shapes, local JSON-LD context, verification script
+if (ON[["semantic"]]) {
 sem_src <- file.path(root, "framework", "semantic")
 for (f in list.files(sem_src, recursive = TRUE, pattern = "\\.(ttl|jsonld)$"))
   copied <- c(copied, put(file.path(sem_src, f), file.path("semantic", f)))
@@ -131,6 +137,7 @@ writeLines(c(
   "checksummed and traceable) are recorded in the run folder as `semantic/package.*`, like `formal/package.*`."),
   file.path(crate, "semantic", "README.md"))
 copied <- c(copied, "semantic/verify.sh", "semantic/README.md")
+}
 
 # ---- 2. README -------------------------------------------------------------------------------
 res <- fromJSON(rd("05_report", "results.json"), simplifyVector = FALSE)
@@ -144,16 +151,15 @@ writeLines(c(
   "| `00_protocol/` | formal research question (`question.json`, `protocol.md`) and data dictionary (`data_dictionary.csv`, `data_dictionary.json`) |",
   sprintf("| `input/` | the spec%s |", if (include_rows) " and the raw linelist snapshot" else " (the raw linelist is withheld: row level)"),
   sprintf("| `01_clean/` … `05_report/` | stage outputs and their validation results%s |", if (include_rows) "" else "; row-level files withheld"),
-  "| `formal/` | Z3 theory, instances, outputs and results; `verify.sh` |",
-  "| `semantic/` | OWL ontology, SHACL shapes, knowledge graph and SHACL reports; `verify.sh` |",
+  if (ON[["z3"]]) "| `formal/` | Z3 theory, instances, outputs and results; `verify.sh` |",
+  if (ON[["semantic"]]) "| `semantic/` | OWL ontology, SHACL shapes, knowledge graph and SHACL reports; `verify.sh` |",
+  if (!all(ON)) sprintf("| (not run) | components disabled in this evaluation run: %s |", paste(TOGGLES[!ON], collapse = ", ")),
   "| `materials/` | the code, skills, contracts and dictionary schema that produced this run |",
   "| `manifest.json`, `log.jsonl`, `stages/`, `checkpoints/`, `approvals/`, `logs/` | provenance |", "",
   "## Verify", "",
-  "Every file's `sha256` and `contentSize` are recorded in `ro-crate-metadata.json`. To re-check the",
-  "formal verification (needs `z3` on the PATH):", "",
-  "    sh formal/verify.sh", "",
-  "To re-check the semantic layer (needs python3 with rdflib, pyshacl, owlrl, pyyaml):", "",
-  "    sh semantic/verify.sh", "",
+  "Every file's `sha256` and `contentSize` are recorded in `ro-crate-metadata.json`.", "",
+  if (ON[["z3"]]) c("To re-check the formal verification (needs `z3` on the PATH):", "", "    sh formal/verify.sh", ""),
+  if (ON[["semantic"]]) c("To re-check the semantic layer (needs python3 with rdflib, pyshacl, owlrl, pyyaml):", "", "    sh semantic/verify.sh", ""),
   "## Licence and citation", "",
   sprintf("Content licence: %s. Creators: %s.", fair$license, paste(vapply(fair$creators, `[[`, "", "name"), collapse = "; ")),
   if (!is.null(fair$identifier)) sprintf("Identifier: %s", fair$identifier)), file.path(crate, "README.md"))
@@ -268,7 +274,7 @@ add(list(`@id` = "#R", `@type` = "ComputerLanguage", name = "R", version = manif
 add(list(`@id` = "#smt-lib-2.6", `@type` = "CreativeWork", name = "SMT-LIB Standard, version 2.6", url = "https://smt-lib.org/"))
 add(list(`@id` = "#z3", `@type` = "SoftwareApplication", name = "Z3 theorem prover", softwareVersion = manifest$solver %||% "",
          url = "https://github.com/Z3Prover/z3"))
-sem_engine <- if (length(SEMANTIC_SETS)) fromJSON(rd("semantic", paste0(SEMANTIC_SETS[1], ".json")), simplifyVector = FALSE)$engine else list()
+sem_engine <- if (ON[["semantic"]] && length(SEMANTIC_SETS)) fromJSON(rd("semantic", paste0(SEMANTIC_SETS[1], ".json")), simplifyVector = FALSE)$engine else list()
 add(list(`@id` = "#pyshacl", `@type` = "SoftwareApplication", name = "pySHACL with OWL 2 RL closure (owlrl, rdflib)",
          softwareVersion = sprintf("pyshacl %s; owlrl %s; rdflib %s", sem_engine$pyshacl %||% "?", sem_engine$owlrl %||% "?", sem_engine$rdflib %||% "?"),
          url = "https://github.com/RDFLib/pySHACL", hasPart = ref(intersect(c("materials/framework/semantic/check.py", "materials/framework/semantic/kg.py"), copied))))
@@ -296,21 +302,27 @@ stage_inputs <- function(s) { st <- contracts$stages[[match(s, stages)]]; r <- u
 actions <- character()
 for (s in prior) {
   run <- t_of("stage_run", s); val <- t_of("stage_validate", s); frm <- t_of("stage_formal", s)
-  if (is.null(run) || is.null(val) || is.null(frm)) next
+  if (is.null(run)) next
   st <- contracts$stages[[match(s, stages)]]
   add(list(`@id` = paste0("#action/", s), `@type` = "CreateAction", name = sprintf("Run stage '%s'", s),
            instrument = list(`@id` = paste0("#skill/", basename(st$skill))), object = ref(stage_inputs(s)),
            result = ref(unname(stage_outputs(s))), startTime = iso(run$time, run$seconds), endTime = iso(run$time),
            actionStatus = list(`@id` = "http://schema.org/CompletedActionStatus")))
+  actions <- c(actions, paste0("#action/", s))
+  if (!is.null(val)) {
   add(list(`@id` = paste0("#action/", s, "/validate"), `@type` = "CreateAction", name = sprintf("Validate stage '%s'", s),
            instrument = list(`@id` = file.path("materials", st$skill, "scripts/validate.R")), object = ref(unname(stage_outputs(s))),
            result = ref(file.path(st$dir, "validation.json")), endTime = iso(val$time),
            actionStatus = list(`@id` = "http://schema.org/CompletedActionStatus")))
+  actions <- c(actions, paste0("#action/", s, "/validate"))
+  }
+  if (!is.null(frm)) {
   add(list(`@id` = paste0("#action/", s, "/formal"), `@type` = "CreateAction", name = sprintf("Z3 proof obligations of stage '%s'", s),
            instrument = list(`@id` = "#z3"), object = ref(c(unname(stage_outputs(s)), paste0("formal/theory/", s, ".smt2"))),
            result = ref(paste0("formal/", s, c(".smt2", ".out", ".json"))), startTime = iso(frm$time, frm$seconds), endTime = iso(frm$time),
            actionStatus = list(`@id` = "http://schema.org/CompletedActionStatus")))
-  actions <- c(actions, paste0("#action/", s, c("", "/validate", "/formal")))
+  actions <- c(actions, paste0("#action/", s, "/formal"))
+  }
   sem <- t_of("stage_semantic", s)
   if (s %in% SEMANTIC_SETS && !is.null(sem)) {
     add(list(`@id` = paste0("#action/", s, "/semantic"), `@type` = "CreateAction", name = sprintf("OWL/SHACL checks of stage '%s'", s),
@@ -321,11 +333,21 @@ for (s in prior) {
     actions <- c(actions, paste0("#action/", s, "/semantic"))
   }
 }
+if (ON[["z3"]]) {
 add(list(`@id` = "#action/spec/formal", `@type` = "CreateAction", name = "Z3 preflight obligations of the spec",
          instrument = list(`@id` = "#z3"), object = ref(c("input/spec.yaml", "formal/theory/spec.smt2")),
          result = ref(paste0("formal/spec", c(".smt2", ".out", ".json"))), endTime = manifest$created,
          actionStatus = list(`@id` = "http://schema.org/CompletedActionStatus")))
 actions <- c(actions, "#action/spec/formal")
+}
+# the configuration this run used: which guard components ran (architecture.yaml)
+for (t in TOGGLES) add(list(`@id` = paste0("#component/", t), `@type` = "PropertyValue", name = t,
+                            propertyID = "https://github.com/albertjanvanhoek/hackathon/blob/main/epi-pipeline/architecture.yaml",
+                            value = if (ON[[t]]) "enabled" else "disabled"))
+add(list(`@id` = "#configuration", `@type` = "CreativeWork", name = "Pipeline configuration",
+         description = if (all(ON)) "Every guard component ran." else
+           sprintf("Evaluation run with components disabled: %s. Checks of disabled components did not run.", paste(TOGGLES[!ON], collapse = ", ")),
+         hasPart = ref(paste0("#component/", TOGGLES))))
 for (f in list.files(rd("approvals"), "\\.json$", full.names = TRUE)) {
   a <- fromJSON(f, simplifyVector = FALSE); pid <- paste0("#approver/", gsub("[^A-Za-z0-9]+", "-", tolower(a$approver)))
   if (!pid %in% vapply(graph, `[[`, "", "@id")) add(list(`@id` = pid, `@type` = "Person", name = a$approver))
@@ -343,7 +365,7 @@ root_entity <- c(list(
   conformsTo = list(`@id` = "https://w3id.org/ro/wfrun/process/0.5"),
   about = list(`@id` = "#research-question"),
   hasPart = ref(sort(copied)),
-  mentions = ref(c(actions, withheld_id(withheld)))),
+  mentions = ref(c(actions, withheld_id(withheld), "#configuration"))),
   if (!is.null(fair$identifier)) list(identifier = fair$identifier))
 descriptor <- list(`@id` = "ro-crate-metadata.json", `@type` = "CreativeWork",
                    conformsTo = list(`@id` = "https://w3id.org/ro/crate/1.2"), about = list(`@id` = "./"))

@@ -89,6 +89,12 @@ copy, plus:
 - `stage_outputs_verified`: every stage output was taken by a validation and a Z3 verification (and a semantic check where required).
 - `lineage_reaches_inputs`: every report output depends (transitive `epi:dependsOn`) on the spec, the raw linelist and question.json.
 - `checkpoints_approved`: outputs of checkpoint stages of an analysis run have a human review (vacuous in evaluation runs, by annotation).
+- `configuration_declared` (v0.4): the crate declares for every guard component whether it ran, equal to the recorded configuration (`manifest.json`).
+
+Configuration (v0.4): in an evaluation run with components disabled (`--disable=`), the crate writes provenance
+actions only for the components that ran, ships `formal/` only if Z3 ran and `semantic/` only if the semantic
+layer ran, and declares the configuration (`#configuration`, `#component/<toggle>`). The validator, Z3
+(`validator_enabled`, `semantic_enabled`) and the shapes (`stage_outputs_verified`) check against that record.
 
 ## Failure probes
 - `package_tampered_file`: a crate file changed after its checksum was recorded; must fail.
@@ -101,6 +107,8 @@ copy, plus:
 - `semantic_vacuous_shape_fails`: a shape with no focus nodes fails.
 - `semantic_verify_script`: `semantic/verify.sh` in the crate reproduces the semantic results.
 - `formal_package_semantic_result_failed`: Z3 rejects a crate whose shipped semantic result did not pass.
+- `disabled_guard_declared`: an evaluation run with Z3 and validators off completes and the crate declares exactly that.
+- `semantic_configuration_misdeclared`: a crate claiming a disabled validator ran is rejected by `configuration_declared`.
 
 ## Decisions
 - Agent may: fill in `fair:` (title, description, keywords) from the request; propose a licence.

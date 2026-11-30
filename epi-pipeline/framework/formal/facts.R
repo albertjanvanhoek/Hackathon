@@ -303,6 +303,14 @@ as_ids <- function(x) {
 }
 types_of <- function(e) unlist(e[["@type"]])
 
+# the run's recorded configuration (manifest.json: components); absent = everything on (v0.3 and earlier)
+component_enabled <- function(ctx, t) {
+  p <- file.path(ctx$run_dir, "manifest.json")
+  if (!file.exists(p)) return(TRUE)
+  m <- fromJSON(p, simplifyVector = FALSE)
+  is.null(m$components) || !identical(m$components[[t]], FALSE)
+}
+
 package_facts <- function(ctx) {
   crate <- file.path(ctx$run_dir, "06_package", "crate")
   meta_path <- src(ctx, "06_package/crate/ro-crate-metadata.json")
@@ -353,6 +361,8 @@ package_facts <- function(ctx) {
     def_const("has_research_question", "Bool", smt_bool("#research-question" %in% as_ids(root$about) && !is.null(byid[["#research-question"]]))),
     def_pred1("formal_set_included", inc), def_pred1("formal_set_passed", passed),
     def_pred1("semantic_set_included", sem_inc), def_pred1("semantic_set_passed", sem_passed),
+    def_const("validator_enabled", "Bool", smt_bool(component_enabled(ctx, "validator"))),
+    def_const("semantic_enabled", "Bool", smt_bool(component_enabled(ctx, "semantic"))),
     def_const("row_level_include", "Bool", smt_bool(identical(ctx$spec$fair$row_level_data, "include"))),
     def_pred1("withheld", withheld),
     def_pred1("prior_stage", prior), def_pred1("action_for_stage", prior[vapply(prior, complete_action, TRUE)]))
@@ -391,6 +401,30 @@ requirements_facts <- function(ctx) {
     def_pred1("implemented", ids[impl]), def_pred1("verified", ids[ver]))
 }
 
+# ---- architecture (no run) --------------------------------------------------------------------------------
+architecture_facts <- function(ctx) {
+  arch <- read_yaml(src(ctx, "architecture.yaml", "root"))
+  rq <- read_yaml(file.path(ctx$root, "requirements.yaml"))$requirements
+  lib <- readLines(file.path(ctx$root, "framework", "lib.R"))
+  tline <- grep("^COMPONENT_TOGGLES <- ", lib, value = TRUE)
+  harness <- if (length(tline)) eval(parse(text = sub("^COMPONENT_TOGGLES <- ", "", tline[1]))) else character()
+  comps <- arch$components
+  id <- vapply(comps, `[[`, "", "id")
+  status <- vapply(comps, function(c) c$status %||% "", "")
+  tog <- vapply(comps, function(c) if (is.null(c$toggle)) "" else c$toggle, "")
+  impl <- vapply(comps, function(c) length(c$implemented_by) > 0 && all(file.exists(file.path(ctx$root, unlist(c$implemented_by)))), TRUE)
+  rel <- function(field) { d <- do.call(rbind, c(list(data.frame(a = character(), b = character())), lapply(comps, function(c)
+    if (length(c[[field]])) data.frame(a = c$id, b = unlist(c[[field]]))))); d }
+  c(";; ---- architecture facts (architecture.yaml, requirements.yaml, framework/lib.R) ----",
+    def_pred1("comp", id), def_pred1("active", id[status == "active"]), def_pred1("planned", id[status == "planned"]),
+    def_pred1("has_toggle", id[nzchar(tog)]),
+    def_relation("toggle_of", data.frame(a = id[nzchar(tog)], b = tog[nzchar(tog)])),
+    def_pred1("model_toggle", tog[nzchar(tog)]), def_pred1("harness_toggle", harness),
+    def_relation("guarantees", rel("guarantees")), def_pred1("req", vapply(rq, `[[`, "", "id")),
+    def_pred1("implemented", id[impl]), def_pred1("gate_step", unlist(arch$stage_gate)),
+    def_relation("audits", rel("audits")))
+}
+
 FORMAL_SETS <- list(
   spec         = list(spec = TRUE,  facts = function(ctx) character()),
   protocol     = list(spec = TRUE,  facts = protocol_facts),
@@ -400,4 +434,5 @@ FORMAL_SETS <- list(
   visualise    = list(spec = TRUE,  facts = visualise_facts),
   report       = list(spec = FALSE, facts = report_facts),
   package      = list(spec = FALSE, facts = package_facts),
-  requirements = list(spec = FALSE, facts = requirements_facts))
+  requirements = list(spec = FALSE, facts = requirements_facts),
+  architecture = list(spec = FALSE, facts = architecture_facts))

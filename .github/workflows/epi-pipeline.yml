@@ -26,8 +26,12 @@ jobs:
         run: Rscript framework/lint_skills.R
       - name: Requirements traceability (Z3)
         run: Rscript framework/check_requirements.R
+      - name: Architecture model (Z3)
+        run: Rscript framework/check_architecture.R
       - name: Adversarial probes
         run: Rscript tests/run_adversarial.R
+      - name: Ablation smoke test (3 faults, leave-one-out)
+        run: Rscript experiments/ablation/run_ablation.R --design=loo --faults=daily_reversed,lineage_broken,raw_changed --jobs=2 --label=ci-smoke --out=/tmp/ablation-ci --check
       - name: Evaluation against accepted baseline
         run: Rscript evals/score.R --label="CI ${{ github.sha }}"
       - name: External RO-Crate validation (informational)

@@ -92,7 +92,7 @@ for (st in contracts$stages) {
 }
 
 # theories that do not belong to a stage
-for (set in c("spec", "requirements")) {
+for (set in c("spec", "requirements", "architecture")) {
   th <- readLines(file.path("framework", "formal", "theory", paste0(set, ".smt2"))); ob <- parse_obligations(th)
   for (e in lint_theory(th)) add(set, paste("theory:", e))
   if (set == "spec" && !setequal(ob$id, unlist(contracts$formal_spec))) add(set, "contracts.yaml formal_spec differs from theory/spec.smt2")

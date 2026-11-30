@@ -184,3 +184,23 @@ epi:requiresSemanticCheck a owl:DatatypeProperty ;
 
 epi:forStage a owl:DatatypeProperty ;
     rdfs:label "for stage" .
+
+epi:requiresValidation a owl:DatatypeProperty ;
+    rdfs:label "requires validation" ;
+    rdfs:comment "True for a stage run when the run's configuration had the independent validator enabled." .
+
+epi:requiresFormalVerification a owl:DatatypeProperty ;
+    rdfs:label "requires formal verification" ;
+    rdfs:comment "True for a stage run when the run's configuration had Z3 enabled." .
+
+# ---- architecture (architecture.yaml) -----------------------------------------------------------
+
+epi:Component a owl:Class ;
+    rdfs:label "guard component" ;
+    rdfs:comment "A component of the pipeline that an evaluation run may switch off (architecture.yaml: toggle)." .
+
+epi:enabled a owl:DatatypeProperty, owl:FunctionalProperty ;
+    rdfs:domain epi:Component ;
+    rdfs:range xsd:boolean ;
+    rdfs:label "enabled" ;
+    rdfs:comment "Whether the component ran in this run (manifest.json: components)." .

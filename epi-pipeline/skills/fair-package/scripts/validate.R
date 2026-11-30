@@ -22,6 +22,8 @@ sha <- function(p) { out <- system2(if (nzchar(Sys.which("sha256sum"))) "sha256s
 md5 <- function(p) unname(tools::md5sum(p))
 ROW <- c("input/raw.csv", "01_clean/clean.csv", "01_clean/ledger.csv", "01_clean/flags.csv")
 stages <- vapply(contracts$stages, `[[`, "", "name"); prior <- stages[seq_len(match("package", stages) - 1)]
+# Z3 may be disabled in an evaluation run (manifest.json components; architecture.yaml): its files are then not expected
+Z3_ON <- { mf <- jsonlite::fromJSON(V$path("manifest.json"), simplifyVector = FALSE); !identical(mf$components$z3, FALSE) }
 
 V$safe("metadata_is_rocrate_1_2", {
   refs <- character()
@@ -55,8 +57,8 @@ V$safe("dictionary_covers_tables", {
 
 V$safe("contents_complete", {
   must <- c("input/spec.yaml", "manifest.json", "log.jsonl", "README.md", "ro-crate-preview.html",
-            "formal/verify.sh", "materials/run_pipeline.R", "materials/contracts.yaml", "materials/dictionary.yaml",
-            file.path("formal/theory", list.files(file.path(root, "framework/formal/theory"), "\\.smt2$")))
+            "materials/run_pipeline.R", "materials/contracts.yaml", "materials/dictionary.yaml",
+            if (Z3_ON) c("formal/verify.sh", file.path("formal/theory", list.files(file.path(root, "framework/formal/theory"), "\\.smt2$"))))
   run_side <- c("input/spec.yaml", "input/raw.csv", "manifest.json",
                 unlist(lapply(contracts$stages[match(prior, stages)], function(st)
                   file.path(st$dir, c(names(st$outputs), "validation.json")))))
@@ -79,16 +81,16 @@ V$safe("row_level_policy", {
 V$safe("provenance_complete", {
   ok_action <- function(id) { a <- byid[[id]]; !is.null(a) && "CreateAction" %in% types(a) && length(a$result) > 0 && !is.null(a$endTime) }
   apps <- sub("\\.json$", "", list.files(V$path("approvals"), "\\.json$"))
-  all(vapply(prior, function(s) all(vapply(paste0("#action/", s, c("", "/validate", "/formal")), ok_action, TRUE)), TRUE)) &&
-    ok_action("#action/spec/formal") &&
+  all(vapply(prior, function(s) all(vapply(paste0("#action/", s, c("", "/validate", if (Z3_ON) "/formal")), ok_action, TRUE)), TRUE)) &&
+    (!Z3_ON || ok_action("#action/spec/formal")) &&
     all(vapply(apps, function(s) !is.null(byid[[paste0("#approval/", s)]]) && "ReviewAction" %in% types(byid[[paste0("#approval/", s)]]), TRUE)) &&
     "https://w3id.org/ro/wfrun/process/0.5" %in% ids_of(byid[["./"]]$conformsTo) &&
     !is.null(byid[["https://w3id.org/ro/wfrun/process/0.5"]])
 })
 
 V$safe("formal_results_copied", {
-  sets <- c("spec", prior)
-  all(vapply(sets, function(s) {
+  sets <- if (Z3_ON) c("spec", prior) else character()
+  !(!Z3_ON && any(startsWith(files, "formal/"))) && all(vapply(sets, function(s) {
     f <- paste0("formal/", s, c(".smt2", ".out", ".json"))
     all(f %in% files) && all(md5(file.path(crate, f)) == md5(V$path(f))) &&
       isTRUE(jsonlite::fromJSON(file.path(crate, f[3]))$passed)

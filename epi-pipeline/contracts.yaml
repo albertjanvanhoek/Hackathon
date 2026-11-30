@@ -119,7 +119,7 @@ stages:
                effect_measure_specified, variable_defined, categorical_has_code_list, table_has_variables,
                root_dataset_fair, data_entity_integrity, table_columns_defined, dictionary_tables_published,
                peco_variables_published, provenance_covers_stages, stage_outputs_verified,
-               lineage_reaches_inputs, checkpoints_approved]
+               lineage_reaches_inputs, checkpoints_approved, configuration_declared]
 
 # Spec schema, checked before any stage runs ("preflight"), followed by the Z3 'spec' set.
 # type: string | date | integer | number | list | map | enum | all_or_list | all_or_range

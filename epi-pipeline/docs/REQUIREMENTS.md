@@ -1,4 +1,4 @@
-# Requirements (v0.3)
+# Requirements (v0.4)
 
 Generated from `requirements.yaml` by `Rscript framework/check_requirements.R --render`. Do not edit by hand.
 
@@ -9,6 +9,10 @@ Generated from `requirements.yaml` by `Rscript framework/check_requirements.R --
 ## The request (30 Nov 2026)
 
 > Exactly - the combined idea would be a strength. At the moment I tried to implement a Z3-step (as an easier to use version compared to LEAN). Please inspect and try to include the other checks too - OWL/SHACL?
+
+## The request (30 Nov 2026, later)
+
+> So we will need to formalize the architecture we have - and work towards an experiment where we can switch - steps on and off - and see the impact on speed, quality, money, time (etc.) so someone can formally appreciate the benefit of different components. [...] As it becomes something we can test during the hackathon. And can publish afterwards.
 
 Traceability proved with Z3 (`framework/formal/theory/requirements.smt2`): every part of the request is covered; every requirement is implemented and verified.
 
@@ -76,4 +80,16 @@ Traceability proved with Z3 (`framework/formal/theory/requirements.smt2`): every
 | S6 | Semantic results are bound like Z3 results (nonce, integrity, checkpoint and approval hashes), and Z3 in turn proves that the crate carries the passed semantic results - the two layers check each other. | `framework/lib.R`<br>`run_pipeline.R`<br>`framework/formal/theory/package.smt2`<br>`framework/formal/facts.R` | `probe:semantic_result_changed_at_checkpoint`<br>`obligation:package/upstream_semantic_passed`<br>`probe:formal_package_semantic_result_failed` |
 | S7 | The crate ships the ontology, the shapes, the knowledge graphs, the SHACL reports and a script that reproduces them, and describes the semantic checks in its provenance. | `skills/fair-package/scripts/run.R` | `probe:semantic_verify_script`<br>`obligation:package/required_contents_present`<br>`semantic:package/stage_outputs_verified` |
 | S8 | Contracts, lint, skills, CI and documentation cover the semantic layer, including its limits. | `contracts.yaml`<br>`framework/lint_skills.R`<br>`skills/epi-protocol/SKILL.md`<br>`skills/fair-package/SKILL.md`<br>`../.github/workflows/epi-pipeline.yml`<br>`docs/ARCHITECTURE.md`<br>`README.md` | `script:framework/lint_skills.R`<br>`script:docs/ARCHITECTURE.md` |
+
+## Architecture model and ablation experiment (v0.4)
+
+| id | requirement | implemented by | verified by |
+|---|---|---|---|
+| E1 | The architecture is formalised as data - every component with where it acts, what it reads and checks, which requirements it guarantees, whether it can be switched off and which components audit it - and Z3 proves the model is well formed and agrees with the harness. | `architecture.yaml`<br>`framework/check_architecture.R`<br>`framework/formal/theory/architecture.smt2`<br>`docs/ARCHITECTURE_MODEL.md` | `obligation:architecture/toggles_match_harness`<br>`obligation:architecture/active_components_guarantee_requirements`<br>`obligation:architecture/audits_only_switchable`<br>`probe:architecture_detects_mismatch`<br>`script:framework/check_architecture.R` |
+| E2 | Components can be switched off one by one, only in evaluation runs; a real analysis always runs every component, and the configuration is recorded in the manifest. | `run_pipeline.R`<br>`framework/lib.R` | `probe:disable_refused_for_real_analysis`<br>`probe:disabled_guard_declared` |
+| E3 | A disabled guard is declared, never silently missing - the report, the crate, the package validator, Z3 and the SHACL shapes check against the recorded configuration, and the crate states which components ran. | `skills/fair-package/scripts/run.R`<br>`skills/fair-package/scripts/validate.R`<br>`skills/epi-report/scripts/run.R`<br>`framework/formal/theory/package.smt2`<br>`framework/formal/facts.R`<br>`framework/semantic/kg.py`<br>`framework/semantic/shapes/package.ttl` | `semantic:package/configuration_declared`<br>`semantic:package/stage_outputs_verified`<br>`obligation:package/upstream_semantic_passed`<br>`probe:semantic_configuration_misdeclared`<br>`probe:disabled_guard_declared` |
+| E4 | A classified fault corpus (structure, data, computation, claim, question, metadata, provenance, tampering), each fault traced to the probe it comes from and marked whether it can change the published conclusion. | `experiments/ablation/faults.yaml` | `script:experiments/ablation/run_ablation.R` |
+| E5 | An ablation runner switches components on and off (leave-one-out, single, full, factorial designs) and measures detection, the catching component, late detection, silent harm to the published conclusion, false alarms and time per run and per component. | `experiments/ablation/run_ablation.R`<br>`experiments/ablation/report_ablation.R` | `script:experiments/ablation/run_ablation.R`<br>`script:experiments/ablation/results/v0.4-full/report.md` |
+| E6 | The experiment is pre-registered as a PECO question with expectations and limits stated before the first full run, so its results can be published. | `experiments/ablation/PROTOCOL.md` | `script:experiments/ablation/PROTOCOL.md` |
+| E7 | Planned components (Lean certification, SPARQL competency questions, ODRL policies) are in the model but inert until implemented, so the experiment measures them once they exist. | `architecture.yaml` | `obligation:architecture/planned_components_inert` |
 

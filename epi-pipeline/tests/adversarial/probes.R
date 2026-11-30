@@ -445,3 +445,29 @@ probe("formal_package_semantic_result_failed", stage = "package", finding = "S",
     'j$passed <- FALSE; jsonlite::write_json(j, p, auto_unbox = TRUE, pretty = TRUE)'))
   expect_formal_fail(run_harness(EVAL_SPEC, "--eval"), "package", "upstream_semantic_passed")
 })
+
+# ---- architecture and component switches (v0.4) -------------------------------------------------------
+probe("disable_refused_for_real_analysis", stage = "harness", finding = "E", "a real analysis cannot switch a guard off", function() {
+  r <- run_r("run_pipeline.R", c(REAL_SPEC, "--disable=z3"))
+  list(ok = r$code == 4 && any(grepl("only allowed for evaluation runs", r$out)), detail = sprintf("exit %d", r$code))
+})
+probe("disabled_guard_declared", stage = "package", finding = "E", "an evaluation run with Z3 and validators off completes and declares exactly that", function() {
+  r <- run_harness(EVAL_SPEC, "--eval", "--disable=z3,validator")
+  crate <- file.path(r$run_dir, "06_package", "crate")
+  ok <- r$code == 0 && !dir.exists(file.path(crate, "formal")) &&
+    any(grepl("Not run: Z3 was disabled", readLines(file.path(crate, "05_report", "report.md")))) && {
+      g <- jsonlite::fromJSON(file.path(crate, "ro-crate-metadata.json"), simplifyVector = FALSE)[["@graph"]]
+      v <- setNames(vapply(g, function(e) as.character(e$value %||% ""), ""), vapply(g, `[[`, "", "@id"))
+      identical(unname(v[c("#component/z3", "#component/validator", "#component/semantic")]), c("disabled", "disabled", "enabled")) &&
+        !any(grepl("/(validate|formal)$", names(v))) }
+  list(ok = ok, detail = sprintf("exit %d", r$code))
+})
+probe("semantic_configuration_misdeclared", stage = "package", finding = "E", "a crate that claims a disabled validator ran is rejected by SHACL", function() {
+  edit_crate_metadata(c('m[["@graph"]][[byid("#component/validator")]]$value <- "enabled"'))
+  expect_semantic_fail(run_harness(EVAL_SPEC, "--eval", "--disable=validator"), "package", "configuration_declared")
+})
+probe("architecture_detects_mismatch", stage = "framework", finding = "E", "the Z3 architecture proof fails when the model's toggles differ from the harness", function() {
+  a <- readLines("architecture.yaml"); writeLines(sub("^    toggle: integrity$", "    toggle: integrity_renamed", a), "architecture.yaml")
+  r <- run_r("framework/check_architecture.R")
+  list(ok = r$code == 1 && any(grepl("toggles_match_harness .*FAILED", r$out)), detail = sprintf("exit %d", r$code))
+})

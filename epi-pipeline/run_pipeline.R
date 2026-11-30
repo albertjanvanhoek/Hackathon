@@ -4,6 +4,8 @@
 #   Rscript run_pipeline.R <spec.yaml> [--out=outputs]   start a new run
 #   Rscript run_pipeline.R <spec.yaml> --eval [--out=…]  evaluation run (specs under evals/ or tests/ only)
 #   Rscript run_pipeline.R --resume <run_dir>            continue a paused run after human approval
+#   Rscript run_pipeline.R <spec> --eval --disable=z3,semantic   evaluation run with components switched off
+#                                                        (architecture.yaml 'toggle'; never allowed for real analyses)
 #
 # Exit codes: 0 completed · 1 failed · 2 paused for approval · 3 integrity failure · 4 invalid spec/usage
 #
@@ -62,16 +64,24 @@ if (length(args) && args[1] == "--resume") {
   if (!length(args) || startsWith(args[1], "--")) die_usage("usage: Rscript run_pipeline.R <spec.yaml> [--eval] [--out=dir]")
   spec_path <- args[1]
   eval_mode <- "--eval" %in% args
+  disabled <- unlist(strsplit(sub("^--disable=", "", c(grep("^--disable=", args, value = TRUE), "--disable=")[1]), ","))
+  disabled <- disabled[nzchar(disabled)]
+  if (length(setdiff(disabled, COMPONENT_TOGGLES)))
+    die_usage(paste("unknown component(s) to disable:", paste(setdiff(disabled, COMPONENT_TOGGLES), collapse = ", "),
+                    "- allowed:", paste(COMPONENT_TOGGLES, collapse = ", ")))
+  if (length(disabled) && !eval_mode) die_usage("--disable is only allowed for evaluation runs (--eval): a real analysis runs every component")
+  ON <- setNames(!COMPONENT_TOGGLES %in% disabled, COMPONENT_TOGGLES)
   out_root  <- sub("^--out=", "", c(grep("^--out=", args, value = TRUE), "--out=outputs")[1])
   if (!file.exists(spec_path)) die_usage(paste("spec not found:", spec_path))
   spec <- read_yaml(spec_path)
 
-  if (NEEDS_SEMANTIC && !semantic_ready())
+  if (NEEDS_SEMANTIC && ON[["semantic"]] && !semantic_ready())
     die_usage("the semantic layer needs python3 with rdflib, pyshacl, owlrl and pyyaml (pip install rdflib pyshacl owlrl pyyaml)")
   errs <- check_spec(spec, contracts)
   if (length(errs)) { cat("INVALID SPEC\n", paste(" -", errs, collapse = "\n"), "\n"); quit(save = "no", status = EXIT[["invalid"]]) }
   # formal preflight: Z3 'spec' obligations on the spec as given, before a run folder exists
   pre_dir <- tempfile("epi-preflight-"); dir.create(pre_dir)
+  if (ON[["z3"]]) {
   pre_nonce <- rand_hex(16)
   pre <- call_prover("spec", spec_path, pre_dir, pre_nonce, file.path(pre_dir, "spec_formal.log"))
   fe <- check_formal(pre_dir, "spec", contracts$formal_spec, pre_nonce, pre$code)
@@ -79,6 +89,7 @@ if (length(args) && args[1] == "--resume") {
     cat("INVALID SPEC (formal preflight, Z3)\n", paste(" -", fe, collapse = "\n"), "\n")
     cat(" (SMT-LIB file:", file.path(pre_dir, "formal", "spec.smt2"), ")\n")
     quit(save = "no", status = EXIT[["invalid"]])
+  }
   }
   if (eval_mode && !grepl("/(evals/cases|tests)/", normalizePath(spec_path)))
     die_usage("--eval is only allowed for specs under evals/cases/ or tests/; real analyses go through checkpoints")
@@ -97,11 +108,13 @@ if (length(args) && args[1] == "--resume") {
   Sys.chmod(file.path(run_dir, "input", c("raw.csv", "spec.yaml")), "0444")
 
   # formal record of the preflight, on the snapshot (the file the run actually uses)
+  if (ON[["z3"]]) {
   spec_nonce <- rand_hex(16)
   sp <- call_prover("spec", file.path(run_dir, "input", "spec.yaml"), run_dir, spec_nonce, file.path(run_dir, "spec_formal.log"))
   fe <- check_formal(run_dir, "spec", contracts$formal_spec, spec_nonce, sp$code)
   if (length(fe)) die_usage(paste("formal preflight failed on the snapshot:", paste(fe, collapse = "; ")))
   Sys.chmod(file.path(run_dir, "formal", paste0("spec", c(".smt2", ".out", ".json"))), "0444")
+  }
 
   ch <- code_hashes()
   manifest <- list(
@@ -113,7 +126,9 @@ if (length(args) && args[1] == "--resume") {
     raw_lines = length(readLines(raw_snap, warn = FALSE)),
     code_digest = code_digest(ch), code_files = ch, git = git_identity(),
     contracts_version = contracts$version, r_version = R.version.string, packages = package_versions(),
-    solver = fromJSON(file.path(run_dir, "formal", "spec.json"))$solver, formal_spec = formal_digest(run_dir, "spec"))
+    solver = if (ON[["z3"]]) fromJSON(file.path(run_dir, "formal", "spec.json"))$solver else "not run (z3 disabled)",
+    formal_spec = formal_digest(run_dir, "spec"),
+    components = as.list(ON), disabled = I(names(ON)[!ON]))
   write_json(manifest, file.path(run_dir, "manifest.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA)
   resuming <- FALSE
 }
@@ -121,6 +136,8 @@ if (length(args) && args[1] == "--resume") {
 spec_snap <- file.path(run_dir, "input", "spec.yaml")
 spec <- read_yaml(spec_snap)
 eval_mode <- identical(manifest$mode, "evaluation")
+ON <- components_of(manifest)
+RUN_T0 <- Sys.time()
 
 log_event <- function(...) cat(toJSON(list(time = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"), ...), auto_unbox = TRUE),
                                "\n", file = file.path(run_dir, "log.jsonl"), append = TRUE, sep = "")
@@ -129,6 +146,7 @@ completed_stages <- function() STAGES[file.exists(file.path(run_dir, "stages", p
 
 integrity_errors <- function() {
   e <- character()
+  if (!ON[["integrity"]]) return(e)
   if (md5(file.path(run_dir, "input", "raw.csv")) != manifest$raw_md5) e <- c(e, "input/raw.csv changed")
   if (md5(spec_snap) != manifest$spec_md5) e <- c(e, "input/spec.yaml changed")
   if (code_digest() != manifest$code_digest) e <- c(e, "pipeline code changed during the run")
@@ -150,7 +168,8 @@ finish <- function(status, message = "", details = character()) {
   }
   log_event(event = "run_end", status = status, message = message, details = details)
   write_json(list(run_id = manifest$run_id, status = status, message = message, details = details,
-                  completed_stages = completed_stages(), run_dir = normalizePath(run_dir)),
+                  completed_stages = completed_stages(), run_dir = normalizePath(run_dir),
+                  components = as.list(ON), seconds = round(as.numeric(difftime(Sys.time(), RUN_T0, units = "secs")), 2)),
              file.path(run_dir, "run_status.json"), auto_unbox = TRUE, pretty = TRUE)
   cat(sprintf("\n[%s] %s %s\n", toupper(status), manifest$run_id, message))
   if (length(details)) cat(paste(" -", details), sep = "\n")
@@ -208,18 +227,21 @@ for (name in todo) {
     cat("FAILED\n"); cat(tail(readLines(res$log), 15), sep = "\n")
     finish("failed", sprintf("stage '%s' crashed (see %s)", name, res$log))
   }
-  se <- check_outputs(run_dir, stage)
+  se <- if (ON[["contract_check"]]) check_outputs(run_dir, stage) else character()
   if (length(se)) { cat("CONTRACT\n"); finish("failed", sprintf("stage '%s' violates its contract", name), se) }
 
+  if (ON[["validator"]]) {
   unlink(file.path(run_dir, stage$dir, "validation.json"))
   nonce <- rand_hex(16)
   val <- call_script(stage, "validate", nonce)
   ve <- check_validation(run_dir, stage, nonce, val$code)
-  log_event(event = "stage_validate", stage = name, exit_code = val$code, problems = ve)
+  log_event(event = "stage_validate", stage = name, exit_code = val$code, seconds = val$secs, problems = ve)
   ie <- integrity_errors(); if (length(ie)) { cat("INTEGRITY\n"); finish("integrity_failure", sprintf("during validation of '%s'", name), ie) }
   if (length(ve)) { cat("INVALID\n"); finish("failed", sprintf("validation of '%s' failed", name), ve) }
+  }
 
   # Z3: the stage's proof obligations (framework/formal/theory/<stage>.smt2)
+  if (ON[["z3"]]) {
   unlink(file.path(run_dir, "formal", paste0(name, c(".smt2", ".out", ".json"))))
   fnonce <- rand_hex(16)
   pr <- call_prover(name, spec_snap, run_dir, fnonce, file.path(run_dir, paste0(stage$dir, "_formal.log")))
@@ -227,9 +249,10 @@ for (name in todo) {
   log_event(event = "stage_formal", stage = name, exit_code = pr$code, seconds = pr$secs, problems = fe)
   ie <- integrity_errors(); if (length(ie)) { cat("INTEGRITY\n"); finish("integrity_failure", sprintf("during formal verification of '%s'", name), ie) }
   if (length(fe)) { cat("UNPROVED\n"); finish("failed", sprintf("formal verification of '%s' failed (see formal/%s.json)", name, name), fe) }
+  }
 
   # OWL 2 RL + SHACL: the stage's semantic checks (framework/semantic/shapes/), if the contract lists any
-  if (length(stage$semantic)) {
+  if (length(stage$semantic) && ON[["semantic"]]) {
     dir.create(file.path(run_dir, "semantic"), showWarnings = FALSE)
     unlink(file.path(run_dir, "semantic", paste0(name, SEMANTIC_FILES)))
     snonce <- rand_hex(16)
@@ -245,8 +268,8 @@ for (name in todo) {
   write_json(list(stage = name, validated = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"), outputs = outs, formal = fdig),
              file.path(run_dir, "stages", paste0(name, ".json")), auto_unbox = TRUE, pretty = TRUE)
   Sys.chmod(list.files(file.path(run_dir, stage$dir), full.names = TRUE, recursive = TRUE), "0444")
-  Sys.chmod(file.path(run_dir, "formal", paste0(name, c(".smt2", ".out", ".json"))), "0444")
-  if (length(stage$semantic)) Sys.chmod(file.path(run_dir, "semantic", paste0(name, SEMANTIC_FILES)), "0444")
+  if (ON[["z3"]]) Sys.chmod(file.path(run_dir, "formal", paste0(name, c(".smt2", ".out", ".json"))), "0444")
+  if (length(stage$semantic) && ON[["semantic"]]) Sys.chmod(file.path(run_dir, "semantic", paste0(name, SEMANTIC_FILES)), "0444")
   cat("ok\n")
 
   if (name %in% unlist(spec$checkpoints) && !eval_mode) {

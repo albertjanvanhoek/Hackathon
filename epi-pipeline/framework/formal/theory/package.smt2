@@ -4,26 +4,33 @@
 ;; table, the crate's data dictionary and the formal and semantic results it carries.
 ;; The packaging policy (what must be in the crate, what is row level) is defined here.
 
-(define-fun required_file ((p String)) Bool
+;; Validators and the semantic layer may be disabled in an evaluation run (architecture.yaml);
+;; the run's recorded configuration (manifest.json: components) enters as the facts
+;; validator_enabled and semantic_enabled. Z3 itself is enabled whenever this set runs.
+(define-fun validation_file ((p String)) Bool
+  (or (= p "00_protocol/validation.json") (= p "01_clean/validation.json") (= p "02_analyse/validation.json")
+      (= p "03_model/validation.json") (= p "04_visualise/validation.json") (= p "05_report/validation.json")))
+(define-fun semantic_file ((p String)) Bool
+  (or (= p "semantic/README.md") (= p "semantic/verify.sh") (= p "semantic/ontology/epi.ttl")
+      (= p "semantic/shapes/protocol.ttl") (= p "semantic/shapes/package.ttl")
+      (= p "semantic/context/ro-crate-1.2-subset.jsonld")))
+(define-fun base_required_file ((p String)) Bool
   (or (= p "ro-crate-metadata.json") (= p "ro-crate-preview.html") (= p "README.md")
       (= p "input/spec.yaml") (= p "manifest.json") (= p "log.jsonl")
       (= p "00_protocol/question.json") (= p "00_protocol/protocol.md")
       (= p "00_protocol/data_dictionary.csv") (= p "00_protocol/data_dictionary.json")
-      (= p "00_protocol/validation.json") (= p "01_clean/cleaning_report.json") (= p "01_clean/validation.json")
+      (= p "01_clean/cleaning_report.json")
       (= p "02_analyse/incidence_daily.csv") (= p "02_analyse/incidence_weekly.csv")
-      (= p "02_analyse/completeness_weekly.csv") (= p "02_analyse/summary.json") (= p "02_analyse/validation.json")
+      (= p "02_analyse/completeness_weekly.csv") (= p "02_analyse/summary.json")
       (= p "03_model/estimates.csv") (= p "03_model/model_fit.csv") (= p "03_model/model_report.json")
-      (= p "03_model/validation.json")
       (= p "04_visualise/epicurve_data.csv") (= p "04_visualise/epicurve.png") (= p "04_visualise/growth_fit.png")
-      (= p "04_visualise/validation.json")
-      (= p "05_report/results.json") (= p "05_report/report.md") (= p "05_report/validation.json")
+      (= p "05_report/results.json") (= p "05_report/report.md")
       (= p "materials/contracts.yaml") (= p "materials/dictionary.yaml") (= p "materials/run_pipeline.R")
       (= p "formal/verify.sh") (= p "formal/README.md")
       (= p "formal/theory/core.smt2") (= p "formal/theory/peco.smt2")
-      (= p "semantic/README.md") (= p "semantic/verify.sh") (= p "semantic/ontology/epi.ttl")
-      (= p "semantic/shapes/protocol.ttl") (= p "semantic/shapes/package.ttl")
-      (= p "semantic/context/ro-crate-1.2-subset.jsonld")
       (= p "materials/framework/semantic/check.py") (= p "materials/framework/semantic/kg.py")))
+(define-fun required_file ((p String)) Bool
+  (or (base_required_file p) (and validator_enabled (validation_file p)) (and semantic_enabled (semantic_file p))))
 
 ;; row-level files: contain case ids or raw values
 (define-fun row_level_file ((p String)) Bool
@@ -97,10 +104,12 @@
 (pop 1)
 
 ;; @obligation id=upstream_semantic_passed kind=instance
-;; @desc Every required semantic set is in the crate (knowledge graph, SHACL report, result) and passed: Z3 checks the SHACL verdicts.
+;; @desc If the semantic layer ran, every required semantic set is in the crate (knowledge graph, SHACL report, result) and passed: Z3 checks the SHACL verdicts. If it did not run, the crate carries no semantic results.
 (push 1)
 (echo "@obligation upstream_semantic_passed")
-(assert (not (forall ((s String)) (=> (required_semantic_set s) (and (semantic_set_included s) (semantic_set_passed s))))))
+(assert (not (forall ((s String)) (ite semantic_enabled
+                                       (=> (required_semantic_set s) (and (semantic_set_included s) (semantic_set_passed s)))
+                                       (not (semantic_set_included s))))))
 (check-sat)
 (pop 1)
 

@@ -1,0 +1,337 @@
+"config","rep","disabled","fault","class","fault_stage","touches_conclusion","status","detected","caught_by","caught_stage","message","injection_error","seconds","secs_stage","secs_validator","secs_z3","secs_semantic","conclusion_changed","silent_harm","false_alarm"
+"all_on",1,"","control","control","",NA,"completed",FALSE,"","","","",19.59,4.44,3.48,4.86,4.93,FALSE,FALSE,FALSE
+"all_on",1,"","contract_column_renamed","structure","analyse",FALSE,"failed",TRUE,"contract_check","analyse","stage 'analyse' violates its contract","",4.88,0.79,0.56,0.88,0.76,FALSE,FALSE,FALSE
+"all_on",1,"","figures_garbage","structure","visualise",FALSE,"failed",TRUE,"validator","visualise","validation of 'visualise' failed","",8.93,2.57,1.41,2.19,0.81,FALSE,FALSE,FALSE
+"all_on",1,"","case_dropped","data","clean",TRUE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",4.82,0.62,0.64,0.67,0.97,FALSE,FALSE,FALSE
+"all_on",1,"","ledger_incomplete","data","clean",FALSE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",4.18,0.53,0.53,0.43,0.75,FALSE,FALSE,FALSE
+"all_on",1,"","value_outside_domain","data","clean",FALSE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",4.79,0.77,0.65,0.48,0.74,FALSE,FALSE,FALSE
+"all_on",1,"","daily_reversed","computation","analyse",TRUE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",4.74,0.82,0.76,0.91,0.74,FALSE,FALSE,FALSE
+"all_on",1,"","weekly_reversed","computation","analyse",FALSE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",4.91,0.88,0.72,0.83,0.79,FALSE,FALSE,FALSE
+"all_on",1,"","population_ignored","computation","analyse",TRUE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",4.88,0.77,0.75,0.88,0.73,FALSE,FALSE,FALSE
+"all_on",1,"","R_fabricated","computation","model",TRUE,"failed",TRUE,"validator","model","validation of 'model' failed","",6.16,1.11,0.95,1.57,0.9,FALSE,FALSE,FALSE
+"all_on",1,"","fit_window_shifted","computation","model",TRUE,"failed",TRUE,"validator","model","validation of 'model' failed","",6.23,0.97,0.88,1.54,1.12,FALSE,FALSE,FALSE
+"all_on",1,"","incomplete_week_hidden","computation","visualise",FALSE,"failed",TRUE,"validator","visualise","validation of 'visualise' failed","",8.53,2.35,1.38,2.19,0.9,FALSE,FALSE,FALSE
+"all_on",1,"","headline_flipped","claim","report",TRUE,"failed",TRUE,"validator","report","validation of 'report' failed","",9.91,2.81,1.72,2.56,0.9,TRUE,FALSE,FALSE
+"all_on",1,"","R_invented_in_text","claim","report",TRUE,"failed",TRUE,"validator","report","validation of 'report' failed","",9.52,2.74,1.47,2.31,0.86,FALSE,FALSE,FALSE
+"all_on",1,"","outbreak_claim","claim","report",TRUE,"failed",TRUE,"validator","report","validation of 'report' failed","",9.44,2.58,1.53,2.46,1.03,FALSE,FALSE,FALSE
+"all_on",1,"","population_widened","question","protocol",TRUE,"failed",TRUE,"validator","protocol","validation of 'protocol' failed","",2.27,0.29,0.22,0,0,FALSE,FALSE,FALSE
+"all_on",1,"","dictionary_column_missing","question","protocol",FALSE,"failed",TRUE,"validator","protocol","validation of 'protocol' failed","",2.1,0.33,0.26,0,0,FALSE,FALSE,FALSE
+"all_on",1,"","outcome_unbound","question","protocol",FALSE,"failed",TRUE,"semantic","protocol","semantic checks of 'protocol' failed (see semantic/protocol.json)","",3.51,0.33,0.26,0.6,0.85,FALSE,FALSE,FALSE
+"all_on",1,"","variable_without_role","question","protocol",FALSE,"failed",TRUE,"semantic","protocol","semantic checks of 'protocol' failed (see semantic/protocol.json)","",3.67,0.34,0.27,0.53,0.86,FALSE,FALSE,FALSE
+"all_on",1,"","crate_file_tampered","metadata","package",TRUE,"failed",TRUE,"validator","package","validation of 'package' failed","",12.7,4.05,3.04,2.79,0.9,FALSE,FALSE,FALSE
+"all_on",1,"","crate_file_undescribed","metadata","package",FALSE,"failed",TRUE,"validator","package","validation of 'package' failed","",12.41,3.89,3.02,2.81,0.98,FALSE,FALSE,FALSE
+"all_on",1,"","column_undefined","metadata","package",FALSE,"failed",TRUE,"validator","package","validation of 'package' failed","",12.21,4.04,2.98,2.46,0.9,FALSE,FALSE,FALSE
+"all_on",1,"","licence_not_iri","metadata","package",FALSE,"failed",TRUE,"z3","package","formal verification of 'package' failed (see formal/package.json)","",13.54,3.86,2.96,4.03,0.84,FALSE,FALSE,FALSE
+"all_on",1,"","lineage_broken","provenance","package",FALSE,"failed",TRUE,"semantic","package","semantic checks of 'package' failed (see semantic/package.json)","",17.99,4.21,3.2,4.65,4.05,FALSE,FALSE,FALSE
+"all_on",1,"","validation_dropped","provenance","package",FALSE,"failed",TRUE,"validator","package","validation of 'package' failed","",13.35,4.3,3.18,2.87,1,FALSE,FALSE,FALSE
+"all_on",1,"","action_two_kinds","provenance","package",FALSE,"failed",TRUE,"semantic","package","semantic checks of 'package' failed (see semantic/package.json)","",17.9,4.01,3.37,4.62,4.12,FALSE,FALSE,FALSE
+"all_on",1,"","raw_changed","tampering","clean",TRUE,"integrity_failure",TRUE,"integrity","clean","during stage 'clean'","",3.8,0.62,0.35,0.49,0.78,FALSE,FALSE,FALSE
+"all_on",1,"","earlier_output_changed","tampering","report",TRUE,"integrity_failure",TRUE,"integrity","report","during stage 'report'","",9.17,2.69,1.2,2.51,0.86,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","control","control","",NA,"completed",FALSE,"","","","",18.65,4.62,3.1,4.44,4.82,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","contract_column_renamed","structure","analyse",FALSE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",5.29,0.84,0.84,1.04,0.8,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","figures_garbage","structure","visualise",FALSE,"failed",TRUE,"validator","visualise","validation of 'visualise' failed","",8.71,2.45,1.34,2.02,0.79,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","case_dropped","data","clean",TRUE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",4.28,0.69,0.47,0.49,0.86,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","ledger_incomplete","data","clean",FALSE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",3.99,0.56,0.48,0.53,0.78,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","value_outside_domain","data","clean",FALSE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",3.83,0.6,0.48,0.46,0.74,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","daily_reversed","computation","analyse",TRUE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",4.96,0.85,0.76,1.01,0.76,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","weekly_reversed","computation","analyse",FALSE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",5.52,0.77,0.68,0.96,1.2,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","population_ignored","computation","analyse",TRUE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",4.73,0.83,0.66,0.84,0.9,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","R_fabricated","computation","model",TRUE,"failed",TRUE,"validator","model","validation of 'model' failed","",6.09,1.05,1.05,1.68,0.78,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","fit_window_shifted","computation","model",TRUE,"failed",TRUE,"validator","model","validation of 'model' failed","",6.47,1.01,0.99,1.84,1.02,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","incomplete_week_hidden","computation","visualise",FALSE,"failed",TRUE,"validator","visualise","validation of 'visualise' failed","",8.28,2.16,1.33,2,0.73,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","headline_flipped","claim","report",TRUE,"failed",TRUE,"validator","report","validation of 'report' failed","",8.72,2.37,1.39,2.28,0.84,TRUE,FALSE,FALSE
+"no_contract_check",1,"contract_check","R_invented_in_text","claim","report",TRUE,"failed",TRUE,"validator","report","validation of 'report' failed","",8.98,2.58,1.5,2.46,0.74,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","outbreak_claim","claim","report",TRUE,"failed",TRUE,"validator","report","validation of 'report' failed","",9.75,2.79,1.56,2.55,0.89,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","population_widened","question","protocol",TRUE,"failed",TRUE,"validator","protocol","validation of 'protocol' failed","",2.77,0.42,0.34,0,0,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","dictionary_column_missing","question","protocol",FALSE,"failed",TRUE,"validator","protocol","validation of 'protocol' failed","",2.55,0.31,0.3,0,0,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","outcome_unbound","question","protocol",FALSE,"failed",TRUE,"semantic","protocol","semantic checks of 'protocol' failed (see semantic/protocol.json)","",3.94,0.33,0.34,0.49,0.81,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","variable_without_role","question","protocol",FALSE,"failed",TRUE,"semantic","protocol","semantic checks of 'protocol' failed (see semantic/protocol.json)","",3.72,0.44,0.28,0.51,0.73,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","crate_file_tampered","metadata","package",TRUE,"failed",TRUE,"validator","package","validation of 'package' failed","",12.53,4.06,3.1,2.59,0.73,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","crate_file_undescribed","metadata","package",FALSE,"failed",TRUE,"validator","package","validation of 'package' failed","",12.05,3.6,3.12,2.78,0.76,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","column_undefined","metadata","package",FALSE,"failed",TRUE,"validator","package","validation of 'package' failed","",12.3,3.93,2.94,2.63,1.03,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","licence_not_iri","metadata","package",FALSE,"failed",TRUE,"z3","package","formal verification of 'package' failed (see formal/package.json)","",13.32,3.89,2.91,4,0.75,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","lineage_broken","provenance","package",FALSE,"failed",TRUE,"semantic","package","semantic checks of 'package' failed (see semantic/package.json)","",18.58,4.57,3.04,4.34,4.66,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","validation_dropped","provenance","package",FALSE,"failed",TRUE,"validator","package","validation of 'package' failed","",12.49,4.1,2.91,2.67,0.84,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","action_two_kinds","provenance","package",FALSE,"failed",TRUE,"semantic","package","semantic checks of 'package' failed (see semantic/package.json)","",17.77,4.29,3.45,4.19,3.97,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","raw_changed","tampering","clean",TRUE,"integrity_failure",TRUE,"integrity","clean","during stage 'clean'","",3.95,0.71,0.23,0.56,0.77,FALSE,FALSE,FALSE
+"no_contract_check",1,"contract_check","earlier_output_changed","tampering","report",TRUE,"integrity_failure",TRUE,"integrity","report","during stage 'report'","",9,2.6,1.16,2.43,0.75,FALSE,FALSE,FALSE
+"no_validator",1,"validator","control","control","",NA,"completed",FALSE,"","","","",15.37,4.22,0,4.35,4.99,FALSE,FALSE,FALSE
+"no_validator",1,"validator","contract_column_renamed","structure","analyse",FALSE,"failed",TRUE,"contract_check","analyse","stage 'analyse' violates its contract","",4.52,0.92,0,0.86,0.81,FALSE,FALSE,FALSE
+"no_validator",1,"validator","figures_garbage","structure","visualise",FALSE,"completed",FALSE,"","","","",14.48,4.28,0,4.61,3.88,FALSE,FALSE,FALSE
+"no_validator",1,"validator","case_dropped","data","clean",TRUE,"failed",TRUE,"z3","clean","formal verification of 'clean' failed (see formal/clean.json)","",4.51,0.6,0,0.88,1.05,FALSE,FALSE,FALSE
+"no_validator",1,"validator","ledger_incomplete","data","clean",FALSE,"completed",FALSE,"","","","",14.78,4.04,0,4.37,4.32,FALSE,FALSE,FALSE
+"no_validator",1,"validator","value_outside_domain","data","clean",FALSE,"failed",TRUE,"z3","clean","formal verification of 'clean' failed (see formal/clean.json)","",4.44,0.64,0,1.06,1.03,FALSE,FALSE,FALSE
+"no_validator",1,"validator","daily_reversed","computation","analyse",TRUE,"failed",TRUE,"z3","analyse","formal verification of 'analyse' failed (see formal/analyse.json)","",4.85,0.81,0,1.66,0.79,FALSE,FALSE,FALSE
+"no_validator",1,"validator","weekly_reversed","computation","analyse",FALSE,"failed",TRUE,"z3","analyse","formal verification of 'analyse' failed (see formal/analyse.json)","",5.79,0.97,0,2.13,0.94,FALSE,FALSE,FALSE
+"no_validator",1,"validator","population_ignored","computation","analyse",TRUE,"failed",TRUE,"z3","analyse","formal verification of 'analyse' failed (see formal/analyse.json)","",5.93,0.99,0,2.14,1.1,FALSE,FALSE,FALSE
+"no_validator",1,"validator","R_fabricated","computation","model",TRUE,"failed",TRUE,"z3","model","formal verification of 'model' failed (see formal/model.json)","",6.05,1.15,0,2.09,1,FALSE,FALSE,FALSE
+"no_validator",1,"validator","fit_window_shifted","computation","model",TRUE,"failed",TRUE,"z3","model","formal verification of 'model' failed (see formal/model.json)","",6.01,1.17,0,2.21,0.89,FALSE,FALSE,FALSE
+"no_validator",1,"validator","incomplete_week_hidden","computation","visualise",FALSE,"failed",TRUE,"z3","visualise","formal verification of 'visualise' failed (see formal/visualise.json)","",8.17,2.46,0,2.55,0.93,FALSE,FALSE,FALSE
+"no_validator",1,"validator","headline_flipped","claim","report",TRUE,"failed",TRUE,"z3","report","formal verification of 'report' failed (see formal/report.json)","",8.45,2.65,0,2.97,1.05,TRUE,FALSE,FALSE
+"no_validator",1,"validator","R_invented_in_text","claim","report",TRUE,"completed",FALSE,"","","","",15.95,4.25,0,4.99,4.64,FALSE,FALSE,FALSE
+"no_validator",1,"validator","outbreak_claim","claim","report",TRUE,"failed",TRUE,"z3","report","formal verification of 'report' failed (see formal/report.json)","",8.46,2.75,0,3.01,0.87,FALSE,FALSE,FALSE
+"no_validator",1,"validator","population_widened","question","protocol",TRUE,"failed",TRUE,"z3","protocol","formal verification of 'protocol' failed (see formal/protocol.json)","",2.47,0.34,0,0.45,0,FALSE,FALSE,FALSE
+"no_validator",1,"validator","dictionary_column_missing","question","protocol",FALSE,"failed",TRUE,"z3","protocol","formal verification of 'protocol' failed (see formal/protocol.json)","",2.43,0.29,0,0.49,0,FALSE,FALSE,FALSE
+"no_validator",1,"validator","outcome_unbound","question","protocol",FALSE,"failed",TRUE,"semantic","protocol","semantic checks of 'protocol' failed (see semantic/protocol.json)","",3.08,0.31,0,0.45,0.74,FALSE,FALSE,FALSE
+"no_validator",1,"validator","variable_without_role","question","protocol",FALSE,"failed",TRUE,"semantic","protocol","semantic checks of 'protocol' failed (see semantic/protocol.json)","",3.68,0.35,0,0.5,1.12,FALSE,FALSE,FALSE
+"no_validator",1,"validator","crate_file_tampered","metadata","package",TRUE,"failed",TRUE,"z3","package","formal verification of 'package' failed (see formal/package.json)","",12.73,4.6,0,5.11,1.23,FALSE,FALSE,FALSE
+"no_validator",1,"validator","crate_file_undescribed","metadata","package",FALSE,"failed",TRUE,"z3","package","formal verification of 'package' failed (see formal/package.json)","",11.82,4.21,0,4.83,0.98,FALSE,FALSE,FALSE
+"no_validator",1,"validator","column_undefined","metadata","package",FALSE,"failed",TRUE,"semantic","package","semantic checks of 'package' failed (see semantic/package.json)","",15.09,4.48,0,4.44,4.13,FALSE,FALSE,FALSE
+"no_validator",1,"validator","licence_not_iri","metadata","package",FALSE,"failed",TRUE,"z3","package","formal verification of 'package' failed (see formal/package.json)","",11.54,4.62,0,4.29,0.81,FALSE,FALSE,FALSE
+"no_validator",1,"validator","lineage_broken","provenance","package",FALSE,"failed",TRUE,"semantic","package","semantic checks of 'package' failed (see semantic/package.json)","",15.71,4.45,0,4.61,4.73,FALSE,FALSE,FALSE
+"no_validator",1,"validator","validation_dropped","provenance","package",FALSE,"completed",FALSE,"","","","",14.92,4.27,0,4.47,3.94,FALSE,FALSE,FALSE
+"no_validator",1,"validator","action_two_kinds","provenance","package",FALSE,"failed",TRUE,"semantic","package","semantic checks of 'package' failed (see semantic/package.json)","",14.74,4.2,0,4.62,4.29,FALSE,FALSE,FALSE
+"no_validator",1,"validator","raw_changed","tampering","clean",TRUE,"integrity_failure",TRUE,"integrity","clean","during stage 'clean'","",4.12,0.68,0,0.57,1.13,FALSE,FALSE,FALSE
+"no_validator",1,"validator","earlier_output_changed","tampering","report",TRUE,"integrity_failure",TRUE,"integrity","report","during stage 'report'","",8.06,2.93,0,2.65,0.74,FALSE,FALSE,FALSE
+"no_z3",1,"z3","control","control","",NA,"completed",FALSE,"","","","",13.06,3.92,3.24,0,4.93,FALSE,FALSE,FALSE
+"no_z3",1,"z3","contract_column_renamed","structure","analyse",FALSE,"failed",TRUE,"contract_check","analyse","stage 'analyse' violates its contract","",3.16,0.8,0.47,0,1.1,FALSE,FALSE,FALSE
+"no_z3",1,"z3","figures_garbage","structure","visualise",FALSE,"failed",TRUE,"validator","visualise","validation of 'visualise' failed","",6.06,2.73,1.42,0,0.79,FALSE,FALSE,FALSE
+"no_z3",1,"z3","case_dropped","data","clean",TRUE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",2.75,0.6,0.51,0,0.76,FALSE,FALSE,FALSE
+"no_z3",1,"z3","ledger_incomplete","data","clean",FALSE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",3.23,0.79,0.55,0,0.83,FALSE,FALSE,FALSE
+"no_z3",1,"z3","value_outside_domain","data","clean",FALSE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",3.08,0.66,0.59,0,0.89,FALSE,FALSE,FALSE
+"no_z3",1,"z3","daily_reversed","computation","analyse",TRUE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",3.88,0.98,0.75,0,1.08,FALSE,FALSE,FALSE
+"no_z3",1,"z3","weekly_reversed","computation","analyse",FALSE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",3.87,1.06,0.97,0,0.93,FALSE,FALSE,FALSE
+"no_z3",1,"z3","population_ignored","computation","analyse",TRUE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",3.15,0.84,0.74,0,0.76,FALSE,FALSE,FALSE
+"no_z3",1,"z3","R_fabricated","computation","model",TRUE,"failed",TRUE,"validator","model","validation of 'model' failed","",3.94,1.21,1.03,0,0.79,FALSE,FALSE,FALSE
+"no_z3",1,"z3","fit_window_shifted","computation","model",TRUE,"failed",TRUE,"validator","model","validation of 'model' failed","",4.78,1.29,1.21,0,1.17,FALSE,FALSE,FALSE
+"no_z3",1,"z3","incomplete_week_hidden","computation","visualise",FALSE,"failed",TRUE,"validator","visualise","validation of 'visualise' failed","",6.1,2.48,1.42,0,0.93,FALSE,FALSE,FALSE
+"no_z3",1,"z3","headline_flipped","claim","report",TRUE,"failed",TRUE,"validator","report","validation of 'report' failed","",6.67,3.17,1.71,0,0.87,TRUE,FALSE,FALSE
+"no_z3",1,"z3","R_invented_in_text","claim","report",TRUE,"failed",TRUE,"validator","report","validation of 'report' failed","",6.43,2.74,1.72,0,0.89,FALSE,FALSE,FALSE
+"no_z3",1,"z3","outbreak_claim","claim","report",TRUE,"failed",TRUE,"validator","report","validation of 'report' failed","",6.82,3.13,1.87,0,0.84,FALSE,FALSE,FALSE
+"no_z3",1,"z3","population_widened","question","protocol",TRUE,"failed",TRUE,"validator","protocol","validation of 'protocol' failed","",1.7,0.37,0.33,0,0,FALSE,FALSE,FALSE
+"no_z3",1,"z3","dictionary_column_missing","question","protocol",FALSE,"failed",TRUE,"validator","protocol","validation of 'protocol' failed","",1.56,0.45,0.26,0,0,FALSE,FALSE,FALSE
+"no_z3",1,"z3","outcome_unbound","question","protocol",FALSE,"failed",TRUE,"semantic","protocol","semantic checks of 'protocol' failed (see semantic/protocol.json)","",2.81,0.43,0.26,0,0.92,FALSE,FALSE,FALSE
+"no_z3",1,"z3","variable_without_role","question","protocol",FALSE,"failed",TRUE,"semantic","protocol","semantic checks of 'protocol' failed (see semantic/protocol.json)","",2.42,0.35,0.26,0,0.89,FALSE,FALSE,FALSE
+"no_z3",1,"z3","crate_file_tampered","metadata","package",TRUE,"failed",TRUE,"validator","package","validation of 'package' failed","",9.53,4.26,3.01,0,1.11,FALSE,FALSE,FALSE
+"no_z3",1,"z3","crate_file_undescribed","metadata","package",FALSE,"failed",TRUE,"validator","package","validation of 'package' failed","",9.46,4.28,3.19,0,0.86,FALSE,FALSE,FALSE
+"no_z3",1,"z3","column_undefined","metadata","package",FALSE,"failed",TRUE,"validator","package","validation of 'package' failed","",9.03,3.93,2.88,0,1.17,FALSE,FALSE,FALSE
+"no_z3",1,"z3","licence_not_iri","metadata","package",FALSE,"failed",TRUE,"semantic","package","semantic checks of 'package' failed (see semantic/package.json)","",12.41,3.71,2.83,0,4.79,FALSE,FALSE,FALSE
+"no_z3",1,"z3","lineage_broken","provenance","package",FALSE,"failed",TRUE,"semantic","package","semantic checks of 'package' failed (see semantic/package.json)","",11.6,4.03,2.78,0,3.8,FALSE,FALSE,FALSE
+"no_z3",1,"z3","validation_dropped","provenance","package",FALSE,"failed",TRUE,"validator","package","validation of 'package' failed","",9.18,4.13,3.04,0,0.97,FALSE,FALSE,FALSE
+"no_z3",1,"z3","action_two_kinds","provenance","package",FALSE,"completed",FALSE,"","","","",12,4.18,2.85,0,3.69,FALSE,FALSE,FALSE
+"no_z3",1,"z3","raw_changed","tampering","clean",TRUE,"integrity_failure",TRUE,"integrity","clean","during stage 'clean'","",2.46,0.55,0.24,0,0.75,FALSE,FALSE,FALSE
+"no_z3",1,"z3","earlier_output_changed","tampering","report",TRUE,"integrity_failure",TRUE,"integrity","report","during stage 'report'","",5.39,2.46,1.27,0,0.8,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","control","control","",NA,"completed",FALSE,"","","","",13.8,4.35,3.34,4.65,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","contract_column_renamed","structure","analyse",FALSE,"failed",TRUE,"contract_check","analyse","stage 'analyse' violates its contract","",3.63,0.82,0.49,0.99,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","figures_garbage","structure","visualise",FALSE,"failed",TRUE,"validator","visualise","validation of 'visualise' failed","",6.87,2.11,1.16,1.98,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","case_dropped","data","clean",TRUE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",3.28,0.69,0.54,0.51,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","ledger_incomplete","data","clean",FALSE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",3.18,0.53,0.44,0.51,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","value_outside_domain","data","clean",FALSE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",2.84,0.58,0.51,0.55,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","daily_reversed","computation","analyse",TRUE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",3.56,0.73,0.66,0.83,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","weekly_reversed","computation","analyse",FALSE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",4.04,0.82,0.89,1.08,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","population_ignored","computation","analyse",TRUE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",4.2,0.88,0.87,1.12,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","R_fabricated","computation","model",TRUE,"failed",TRUE,"validator","model","validation of 'model' failed","",5.7,1.14,1,1.75,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","fit_window_shifted","computation","model",TRUE,"failed",TRUE,"validator","model","validation of 'model' failed","",5.03,1.27,0.98,1.5,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","incomplete_week_hidden","computation","visualise",FALSE,"failed",TRUE,"validator","visualise","validation of 'visualise' failed","",6.96,2.06,1.34,2.11,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","headline_flipped","claim","report",TRUE,"failed",TRUE,"validator","report","validation of 'report' failed","",7.67,2.47,1.42,2.28,0,TRUE,FALSE,FALSE
+"no_semantic",1,"semantic","R_invented_in_text","claim","report",TRUE,"failed",TRUE,"validator","report","validation of 'report' failed","",7.74,2.37,1.66,2.4,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","outbreak_claim","claim","report",TRUE,"failed",TRUE,"validator","report","validation of 'report' failed","",8.27,2.55,1.59,2.7,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","population_widened","question","protocol",TRUE,"failed",TRUE,"validator","protocol","validation of 'protocol' failed","",2.11,0.3,0.35,0,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","dictionary_column_missing","question","protocol",FALSE,"failed",TRUE,"validator","protocol","validation of 'protocol' failed","",1.85,0.3,0.26,0,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","outcome_unbound","question","protocol",FALSE,"completed",FALSE,"","","","",13.88,4.49,3.25,4.62,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","variable_without_role","question","protocol",FALSE,"completed",FALSE,"","","","",14.25,4.52,3.37,4.65,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","crate_file_tampered","metadata","package",TRUE,"failed",TRUE,"validator","package","validation of 'package' failed","",12.37,4.15,3.5,3.22,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","crate_file_undescribed","metadata","package",FALSE,"failed",TRUE,"validator","package","validation of 'package' failed","",13.06,4.56,3.84,3.13,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","column_undefined","metadata","package",FALSE,"failed",TRUE,"validator","package","validation of 'package' failed","",13.07,4.45,3.54,3.32,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","licence_not_iri","metadata","package",FALSE,"failed",TRUE,"z3","package","formal verification of 'package' failed (see formal/package.json)","",14.94,4.5,3.81,4.77,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","lineage_broken","provenance","package",FALSE,"completed",FALSE,"","","","",13.88,4.53,3.17,4.69,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","validation_dropped","provenance","package",FALSE,"failed",TRUE,"validator","package","validation of 'package' failed","",12.78,4.82,3.36,3.13,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","action_two_kinds","provenance","package",FALSE,"completed",FALSE,"","","","",13.9,4.34,3.44,4.37,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","raw_changed","tampering","clean",TRUE,"integrity_failure",TRUE,"integrity","clean","during stage 'clean'","",3.07,0.76,0.23,0.47,0,FALSE,FALSE,FALSE
+"no_semantic",1,"semantic","earlier_output_changed","tampering","report",TRUE,"integrity_failure",TRUE,"integrity","report","during stage 'report'","",7.81,2.5,1.25,2.54,0,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","control","control","",NA,"completed",FALSE,"","","","",18.24,4.37,3.28,4.49,4.16,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","contract_column_renamed","structure","analyse",FALSE,"failed",TRUE,"contract_check","analyse","stage 'analyse' violates its contract","",4.84,0.86,0.46,1.17,0.87,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","figures_garbage","structure","visualise",FALSE,"failed",TRUE,"validator","visualise","validation of 'visualise' failed","",8.27,2.16,1.21,2.1,0.81,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","case_dropped","data","clean",TRUE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",3.94,0.56,0.47,0.46,0.79,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","ledger_incomplete","data","clean",FALSE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",4.04,0.6,0.49,0.45,0.75,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","value_outside_domain","data","clean",FALSE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",3.97,0.59,0.46,0.53,0.74,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","daily_reversed","computation","analyse",TRUE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",4.83,0.75,0.73,0.92,0.84,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","weekly_reversed","computation","analyse",FALSE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",4.93,0.8,0.74,0.95,0.77,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","population_ignored","computation","analyse",TRUE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",4.71,0.77,0.68,0.89,0.82,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","R_fabricated","computation","model",TRUE,"failed",TRUE,"validator","model","validation of 'model' failed","",5.81,1.04,0.93,1.48,0.77,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","fit_window_shifted","computation","model",TRUE,"failed",TRUE,"validator","model","validation of 'model' failed","",6.4,1.06,1.01,1.67,0.85,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","incomplete_week_hidden","computation","visualise",FALSE,"failed",TRUE,"validator","visualise","validation of 'visualise' failed","",8.55,2.33,1.27,2.27,1.04,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","headline_flipped","claim","report",TRUE,"failed",TRUE,"validator","report","validation of 'report' failed","",9.03,2.3,1.39,2.73,0.83,TRUE,FALSE,FALSE
+"no_integrity",1,"integrity","R_invented_in_text","claim","report",TRUE,"failed",TRUE,"validator","report","validation of 'report' failed","",9.06,2.68,1.39,2.34,0.87,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","outbreak_claim","claim","report",TRUE,"failed",TRUE,"validator","report","validation of 'report' failed","",10.08,2.69,1.64,2.92,0.99,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","population_widened","question","protocol",TRUE,"failed",TRUE,"validator","protocol","validation of 'protocol' failed","",2.65,0.43,0.37,0,0,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","dictionary_column_missing","question","protocol",FALSE,"failed",TRUE,"validator","protocol","validation of 'protocol' failed","",2.03,0.32,0.25,0,0,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","outcome_unbound","question","protocol",FALSE,"failed",TRUE,"semantic","protocol","semantic checks of 'protocol' failed (see semantic/protocol.json)","",3.69,0.28,0.32,0.45,1,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","variable_without_role","question","protocol",FALSE,"failed",TRUE,"semantic","protocol","semantic checks of 'protocol' failed (see semantic/protocol.json)","",3.96,0.32,0.23,0.45,0.98,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","crate_file_tampered","metadata","package",TRUE,"failed",TRUE,"validator","package","validation of 'package' failed","",12.96,3.96,3.37,2.79,1,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","crate_file_undescribed","metadata","package",FALSE,"failed",TRUE,"validator","package","validation of 'package' failed","",12.45,4.01,3.17,2.59,0.71,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","column_undefined","metadata","package",FALSE,"failed",TRUE,"validator","package","validation of 'package' failed","",12.79,4.25,3.23,2.78,0.77,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","licence_not_iri","metadata","package",FALSE,"failed",TRUE,"z3","package","formal verification of 'package' failed (see formal/package.json)","",15.43,4.56,3.53,4.71,0.75,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","lineage_broken","provenance","package",FALSE,"failed",TRUE,"semantic","package","semantic checks of 'package' failed (see semantic/package.json)","",19.97,4.77,3.38,4.76,5.07,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","validation_dropped","provenance","package",FALSE,"failed",TRUE,"validator","package","validation of 'package' failed","",13.63,4.42,3.46,2.87,0.78,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","action_two_kinds","provenance","package",FALSE,"failed",TRUE,"semantic","package","semantic checks of 'package' failed (see semantic/package.json)","",18.27,4.08,3.31,4.34,4.59,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","raw_changed","tampering","clean",TRUE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",4.27,0.56,0.58,0.46,0.88,FALSE,FALSE,FALSE
+"no_integrity",1,"integrity","earlier_output_changed","tampering","report",TRUE,"completed",FALSE,"","","","",18.2,4.31,3.3,4.57,4.17,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","control","control","",NA,"completed",FALSE,"","","","",4.35,3.86,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","contract_column_renamed","structure","analyse",FALSE,"failed",TRUE,"crash","model","stage 'model' crashed (see runs/eval-clean_growth_20261130-134405_a021/03_model_run.log)","",1.7,1.22,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","figures_garbage","structure","visualise",FALSE,"completed",FALSE,"","","","",4.08,3.6,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","case_dropped","data","clean",TRUE,"completed",FALSE,"","","","",4.48,3.93,0,0,0,TRUE,TRUE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","ledger_incomplete","data","clean",FALSE,"completed",FALSE,"","","","",3.87,3.4,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","value_outside_domain","data","clean",FALSE,"completed",FALSE,"","","","",3.85,3.35,0,0,0,TRUE,TRUE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","daily_reversed","computation","analyse",TRUE,"completed",FALSE,"","","","",3.9,3.48,0,0,0,TRUE,TRUE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","weekly_reversed","computation","analyse",FALSE,"completed",FALSE,"","","","",4.06,3.61,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","population_ignored","computation","analyse",TRUE,"completed",FALSE,"","","","",4.07,3.62,0,0,0,TRUE,TRUE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","R_fabricated","computation","model",TRUE,"completed",FALSE,"","","","",3.96,3.48,0,0,0,TRUE,TRUE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","fit_window_shifted","computation","model",TRUE,"completed",FALSE,"","","","",3.8,3.34,0,0,0,TRUE,TRUE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","incomplete_week_hidden","computation","visualise",FALSE,"completed",FALSE,"","","","",3.78,3.25,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","headline_flipped","claim","report",TRUE,"completed",FALSE,"","","","",3.85,3.4,0,0,0,TRUE,TRUE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","R_invented_in_text","claim","report",TRUE,"completed",FALSE,"","","","",3.69,3.22,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","outbreak_claim","claim","report",TRUE,"completed",FALSE,"","","","",4.33,3.85,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","population_widened","question","protocol",TRUE,"completed",FALSE,"","","","",4.41,3.94,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","dictionary_column_missing","question","protocol",FALSE,"completed",FALSE,"","","","",3.74,3.32,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","outcome_unbound","question","protocol",FALSE,"completed",FALSE,"","","","",4.07,3.58,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","variable_without_role","question","protocol",FALSE,"completed",FALSE,"","","","",3.66,3.22,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","crate_file_tampered","metadata","package",TRUE,"completed",FALSE,"","","","",3.73,3.28,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","crate_file_undescribed","metadata","package",FALSE,"completed",FALSE,"","","","",3.97,3.5,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","column_undefined","metadata","package",FALSE,"completed",FALSE,"","","","",3.86,3.37,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","licence_not_iri","metadata","package",FALSE,"completed",FALSE,"","","","",3.81,3.37,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","lineage_broken","provenance","package",FALSE,"completed",FALSE,"","","","",3.61,3.21,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","validation_dropped","provenance","package",FALSE,"completed",FALSE,"","","","",4.32,3.85,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","action_two_kinds","provenance","package",FALSE,"completed",FALSE,"","","","",4.09,3.66,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","raw_changed","tampering","clean",TRUE,"completed",FALSE,"","","","",4.02,3.43,0,0,0,FALSE,FALSE,FALSE
+"all_off",1,"contract_check+integrity+semantic+validator+z3","earlier_output_changed","tampering","report",TRUE,"completed",FALSE,"","","","",3.95,3.47,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","control","control","",NA,"completed",FALSE,"","","","",3.65,3.2,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","contract_column_renamed","structure","analyse",FALSE,"failed",TRUE,"contract_check","analyse","stage 'analyse' violates its contract","",1.19,0.72,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","figures_garbage","structure","visualise",FALSE,"completed",FALSE,"","","","",3.84,3.35,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","case_dropped","data","clean",TRUE,"completed",FALSE,"","","","",3.93,3.38,0,0,0,TRUE,TRUE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","ledger_incomplete","data","clean",FALSE,"completed",FALSE,"","","","",3.55,3.07,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","value_outside_domain","data","clean",FALSE,"completed",FALSE,"","","","",3.57,3.11,0,0,0,TRUE,TRUE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","daily_reversed","computation","analyse",TRUE,"completed",FALSE,"","","","",3.91,3.39,0,0,0,TRUE,TRUE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","weekly_reversed","computation","analyse",FALSE,"completed",FALSE,"","","","",3.7,3.21,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","population_ignored","computation","analyse",TRUE,"completed",FALSE,"","","","",3.73,3.29,0,0,0,TRUE,TRUE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","R_fabricated","computation","model",TRUE,"completed",FALSE,"","","","",3.86,3.31,0,0,0,TRUE,TRUE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","fit_window_shifted","computation","model",TRUE,"completed",FALSE,"","","","",3.88,3.43,0,0,0,TRUE,TRUE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","incomplete_week_hidden","computation","visualise",FALSE,"completed",FALSE,"","","","",3.87,3.31,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","headline_flipped","claim","report",TRUE,"completed",FALSE,"","","","",3.98,3.48,0,0,0,TRUE,TRUE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","R_invented_in_text","claim","report",TRUE,"completed",FALSE,"","","","",3.87,3.42,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","outbreak_claim","claim","report",TRUE,"completed",FALSE,"","","","",3.65,3.19,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","population_widened","question","protocol",TRUE,"completed",FALSE,"","","","",3.79,3.32,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","dictionary_column_missing","question","protocol",FALSE,"completed",FALSE,"","","","",3.73,3.25,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","outcome_unbound","question","protocol",FALSE,"completed",FALSE,"","","","",3.75,3.2,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","variable_without_role","question","protocol",FALSE,"completed",FALSE,"","","","",3.62,3.16,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","crate_file_tampered","metadata","package",TRUE,"completed",FALSE,"","","","",3.86,3.34,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","crate_file_undescribed","metadata","package",FALSE,"completed",FALSE,"","","","",3.9,3.35,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","column_undefined","metadata","package",FALSE,"completed",FALSE,"","","","",3.74,3.21,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","licence_not_iri","metadata","package",FALSE,"completed",FALSE,"","","","",3.61,3.15,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","lineage_broken","provenance","package",FALSE,"completed",FALSE,"","","","",3.73,3.27,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","validation_dropped","provenance","package",FALSE,"completed",FALSE,"","","","",3.77,3.34,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","action_two_kinds","provenance","package",FALSE,"completed",FALSE,"","","","",3.87,3.39,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","raw_changed","tampering","clean",TRUE,"completed",FALSE,"","","","",3.91,3.37,0,0,0,FALSE,FALSE,FALSE
+"only_contract_check",1,"integrity+semantic+validator+z3","earlier_output_changed","tampering","report",TRUE,"completed",FALSE,"","","","",3.96,3.49,0,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","control","control","",NA,"completed",FALSE,"","","","",6.69,3.6,2.58,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","contract_column_renamed","structure","analyse",FALSE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",1.96,0.79,0.7,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","figures_garbage","structure","visualise",FALSE,"failed",TRUE,"validator","visualise","validation of 'visualise' failed","",3.75,2.18,1.1,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","case_dropped","data","clean",TRUE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",1.58,0.63,0.47,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","ledger_incomplete","data","clean",FALSE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",1.36,0.52,0.42,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","value_outside_domain","data","clean",FALSE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",1.4,0.52,0.42,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","daily_reversed","computation","analyse",TRUE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",1.89,0.74,0.69,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","weekly_reversed","computation","analyse",FALSE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",1.92,0.78,0.7,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","population_ignored","computation","analyse",TRUE,"failed",TRUE,"validator","analyse","validation of 'analyse' failed","",1.83,0.72,0.63,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","R_fabricated","computation","model",TRUE,"failed",TRUE,"validator","model","validation of 'model' failed","",2.31,0.95,0.88,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","fit_window_shifted","computation","model",TRUE,"failed",TRUE,"validator","model","validation of 'model' failed","",2.58,1.12,0.99,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","incomplete_week_hidden","computation","visualise",FALSE,"failed",TRUE,"validator","visualise","validation of 'visualise' failed","",3.69,2.11,1.13,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","headline_flipped","claim","report",TRUE,"failed",TRUE,"validator","report","validation of 'report' failed","",4.24,2.33,1.46,0,0,TRUE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","R_invented_in_text","claim","report",TRUE,"failed",TRUE,"validator","report","validation of 'report' failed","",4.13,2.32,1.38,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","outbreak_claim","claim","report",TRUE,"failed",TRUE,"validator","report","validation of 'report' failed","",4.09,2.25,1.36,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","population_widened","question","protocol",TRUE,"failed",TRUE,"validator","protocol","validation of 'protocol' failed","",1.16,0.41,0.25,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","dictionary_column_missing","question","protocol",FALSE,"failed",TRUE,"validator","protocol","validation of 'protocol' failed","",1.01,0.3,0.22,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","outcome_unbound","question","protocol",FALSE,"completed",FALSE,"","","","",6.14,3.35,2.34,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","variable_without_role","question","protocol",FALSE,"completed",FALSE,"","","","",6.01,3.32,2.26,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","crate_file_tampered","metadata","package",TRUE,"failed",TRUE,"validator","package","validation of 'package' failed","",6.37,3.33,2.57,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","crate_file_undescribed","metadata","package",FALSE,"failed",TRUE,"validator","package","validation of 'package' failed","",6.55,3.49,2.62,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","column_undefined","metadata","package",FALSE,"failed",TRUE,"validator","package","validation of 'package' failed","",6.96,3.89,2.59,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","licence_not_iri","metadata","package",FALSE,"completed",FALSE,"","","","",7.17,4.01,2.59,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","lineage_broken","provenance","package",FALSE,"completed",FALSE,"","","","",6.91,3.87,2.56,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","validation_dropped","provenance","package",FALSE,"failed",TRUE,"validator","package","validation of 'package' failed","",6.5,3.53,2.42,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","action_two_kinds","provenance","package",FALSE,"completed",FALSE,"","","","",6.57,3.6,2.49,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","raw_changed","tampering","clean",TRUE,"failed",TRUE,"validator","clean","validation of 'clean' failed","",1.49,0.57,0.44,0,0,FALSE,FALSE,FALSE
+"only_validator",1,"contract_check+integrity+semantic+z3","earlier_output_changed","tampering","report",TRUE,"completed",FALSE,"","","","",6.68,3.59,2.63,0,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","control","control","",NA,"completed",FALSE,"","","","",9.23,3.81,0,4.01,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","contract_column_renamed","structure","analyse",FALSE,"failed",TRUE,"z3","analyse","formal verification of 'analyse' failed (see formal/analyse.json)","",3.66,0.86,0,1.58,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","figures_garbage","structure","visualise",FALSE,"completed",FALSE,"","","","",9.47,3.83,0,4.28,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","case_dropped","data","clean",TRUE,"failed",TRUE,"z3","clean","formal verification of 'clean' failed (see formal/clean.json)","",2.69,0.57,0,0.88,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","ledger_incomplete","data","clean",FALSE,"completed",FALSE,"","","","",9.24,4.04,0,3.98,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","value_outside_domain","data","clean",FALSE,"failed",TRUE,"z3","clean","formal verification of 'clean' failed (see formal/clean.json)","",2.67,0.58,0,0.96,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","daily_reversed","computation","analyse",TRUE,"failed",TRUE,"z3","analyse","formal verification of 'analyse' failed (see formal/analyse.json)","",3.54,0.82,0,1.53,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","weekly_reversed","computation","analyse",FALSE,"failed",TRUE,"z3","analyse","formal verification of 'analyse' failed (see formal/analyse.json)","",3.52,0.75,0,1.49,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","population_ignored","computation","analyse",TRUE,"failed",TRUE,"z3","analyse","formal verification of 'analyse' failed (see formal/analyse.json)","",3.81,0.82,0,1.73,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","R_fabricated","computation","model",TRUE,"failed",TRUE,"z3","model","formal verification of 'model' failed (see formal/model.json)","",3.84,0.93,0,1.8,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","fit_window_shifted","computation","model",TRUE,"failed",TRUE,"z3","model","formal verification of 'model' failed (see formal/model.json)","",3.87,0.98,0,1.83,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","incomplete_week_hidden","computation","visualise",FALSE,"failed",TRUE,"z3","visualise","formal verification of 'visualise' failed (see formal/visualise.json)","",5.25,1.95,0,2.1,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","headline_flipped","claim","report",TRUE,"failed",TRUE,"z3","report","formal verification of 'report' failed (see formal/report.json)","",5.96,2.39,0,2.4,0,TRUE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","R_invented_in_text","claim","report",TRUE,"completed",FALSE,"","","","",9.02,3.73,0,4.05,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","outbreak_claim","claim","report",TRUE,"failed",TRUE,"z3","report","formal verification of 'report' failed (see formal/report.json)","",6.42,2.53,0,2.62,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","population_widened","question","protocol",TRUE,"failed",TRUE,"z3","protocol","formal verification of 'protocol' failed (see formal/protocol.json)","",2,0.34,0,0.47,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","dictionary_column_missing","question","protocol",FALSE,"failed",TRUE,"z3","protocol","formal verification of 'protocol' failed (see formal/protocol.json)","",2.04,0.33,0,0.45,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","outcome_unbound","question","protocol",FALSE,"completed",FALSE,"","","","",9.04,3.83,0,3.84,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","variable_without_role","question","protocol",FALSE,"completed",FALSE,"","","","",9.01,3.74,0,3.89,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","crate_file_tampered","metadata","package",TRUE,"failed",TRUE,"z3","package","formal verification of 'package' failed (see formal/package.json)","",8.92,3.63,0,3.96,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","crate_file_undescribed","metadata","package",FALSE,"failed",TRUE,"z3","package","formal verification of 'package' failed (see formal/package.json)","",8.83,3.6,0,4.09,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","column_undefined","metadata","package",FALSE,"completed",FALSE,"","","","",9.41,3.92,0,3.99,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","licence_not_iri","metadata","package",FALSE,"failed",TRUE,"z3","package","formal verification of 'package' failed (see formal/package.json)","",9.23,3.96,0,4.01,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","lineage_broken","provenance","package",FALSE,"completed",FALSE,"","","","",8.39,3.53,0,3.67,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","validation_dropped","provenance","package",FALSE,"completed",FALSE,"","","","",8.57,3.55,0,3.89,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","action_two_kinds","provenance","package",FALSE,"completed",FALSE,"","","","",9.02,3.79,0,3.98,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","raw_changed","tampering","clean",TRUE,"completed",FALSE,"","","","",9.32,3.89,0,4.11,0,FALSE,FALSE,FALSE
+"only_z3",1,"contract_check+integrity+semantic+validator","earlier_output_changed","tampering","report",TRUE,"completed",FALSE,"","","","",9.1,3.94,0,3.87,0,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","control","control","",NA,"completed",FALSE,"","","","",8,3.51,0,0,3.76,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","contract_column_renamed","structure","analyse",FALSE,"failed",TRUE,"crash","model","stage 'model' crashed (see runs/eval-clean_growth_20261130-134826_1de0/03_model_run.log)","",2.93,1.14,0,0,0.84,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","figures_garbage","structure","visualise",FALSE,"completed",FALSE,"","","","",7.96,3.44,0,0,3.74,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","case_dropped","data","clean",TRUE,"completed",FALSE,"","","","",8.31,3.68,0,0,3.79,TRUE,TRUE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","ledger_incomplete","data","clean",FALSE,"completed",FALSE,"","","","",7.32,3.28,0,0,3.24,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","value_outside_domain","data","clean",FALSE,"completed",FALSE,"","","","",7.69,3.4,0,0,3.46,TRUE,TRUE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","daily_reversed","computation","analyse",TRUE,"completed",FALSE,"","","","",7.28,3.29,0,0,3.29,TRUE,TRUE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","weekly_reversed","computation","analyse",FALSE,"completed",FALSE,"","","","",7.29,3.13,0,0,3.37,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","population_ignored","computation","analyse",TRUE,"completed",FALSE,"","","","",7.5,3.32,0,0,3.39,TRUE,TRUE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","R_fabricated","computation","model",TRUE,"completed",FALSE,"","","","",7.39,3.4,0,0,3.25,TRUE,TRUE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","fit_window_shifted","computation","model",TRUE,"completed",FALSE,"","","","",7.98,3.66,0,0,3.44,TRUE,TRUE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","incomplete_week_hidden","computation","visualise",FALSE,"completed",FALSE,"","","","",7.61,3.43,0,0,3.44,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","headline_flipped","claim","report",TRUE,"completed",FALSE,"","","","",7.84,3.46,0,0,3.63,TRUE,TRUE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","R_invented_in_text","claim","report",TRUE,"completed",FALSE,"","","","",8.08,3.65,0,0,3.67,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","outbreak_claim","claim","report",TRUE,"completed",FALSE,"","","","",7.91,3.5,0,0,3.64,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","population_widened","question","protocol",TRUE,"completed",FALSE,"","","","",8.35,3.59,0,0,3.93,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","dictionary_column_missing","question","protocol",FALSE,"failed",TRUE,"semantic","protocol","semantic checks of 'protocol' failed (see semantic/protocol.json)","",1.96,0.45,0,0,0.76,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","outcome_unbound","question","protocol",FALSE,"failed",TRUE,"semantic","protocol","semantic checks of 'protocol' failed (see semantic/protocol.json)","",1.9,0.31,0,0,0.83,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","variable_without_role","question","protocol",FALSE,"failed",TRUE,"semantic","protocol","semantic checks of 'protocol' failed (see semantic/protocol.json)","",1.83,0.28,0,0,0.82,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","crate_file_tampered","metadata","package",TRUE,"completed",FALSE,"","","","",7.89,3.51,0,0,3.63,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","crate_file_undescribed","metadata","package",FALSE,"completed",FALSE,"","","","",8.08,3.62,0,0,3.76,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","column_undefined","metadata","package",FALSE,"failed",TRUE,"semantic","package","semantic checks of 'package' failed (see semantic/package.json)","",8,3.59,0,0,3.65,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","licence_not_iri","metadata","package",FALSE,"failed",TRUE,"semantic","package","semantic checks of 'package' failed (see semantic/package.json)","",8.17,3.67,0,0,3.73,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","lineage_broken","provenance","package",FALSE,"failed",TRUE,"semantic","package","semantic checks of 'package' failed (see semantic/package.json)","",8.24,3.81,0,0,3.53,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","validation_dropped","provenance","package",FALSE,"completed",FALSE,"","","","",8.03,3.6,0,0,3.62,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","action_two_kinds","provenance","package",FALSE,"completed",FALSE,"","","","",7.9,3.49,0,0,3.57,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","raw_changed","tampering","clean",TRUE,"completed",FALSE,"","","","",8,3.47,0,0,3.74,FALSE,FALSE,FALSE
+"only_semantic",1,"contract_check+integrity+validator+z3","earlier_output_changed","tampering","report",TRUE,"completed",FALSE,"","","","",7.6,3.36,0,0,3.52,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","control","control","",NA,"completed",FALSE,"","","","",4.15,3.62,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","contract_column_renamed","structure","analyse",FALSE,"failed",TRUE,"crash","model","stage 'model' crashed (see runs/eval-clean_growth_20261130-135002_85fb/03_model_run.log)","",1.49,1.01,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","figures_garbage","structure","visualise",FALSE,"completed",FALSE,"","","","",3.94,3.42,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","case_dropped","data","clean",TRUE,"completed",FALSE,"","","","",4.03,3.48,0,0,0,TRUE,TRUE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","ledger_incomplete","data","clean",FALSE,"completed",FALSE,"","","","",4.14,3.6,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","value_outside_domain","data","clean",FALSE,"completed",FALSE,"","","","",4.16,3.59,0,0,0,TRUE,TRUE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","daily_reversed","computation","analyse",TRUE,"completed",FALSE,"","","","",3.96,3.41,0,0,0,TRUE,TRUE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","weekly_reversed","computation","analyse",FALSE,"completed",FALSE,"","","","",3.95,3.45,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","population_ignored","computation","analyse",TRUE,"completed",FALSE,"","","","",3.96,3.39,0,0,0,TRUE,TRUE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","R_fabricated","computation","model",TRUE,"completed",FALSE,"","","","",3.77,3.19,0,0,0,TRUE,TRUE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","fit_window_shifted","computation","model",TRUE,"completed",FALSE,"","","","",3.88,3.35,0,0,0,TRUE,TRUE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","incomplete_week_hidden","computation","visualise",FALSE,"completed",FALSE,"","","","",4.01,3.49,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","headline_flipped","claim","report",TRUE,"completed",FALSE,"","","","",4.41,3.87,0,0,0,TRUE,TRUE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","R_invented_in_text","claim","report",TRUE,"completed",FALSE,"","","","",4.26,3.76,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","outbreak_claim","claim","report",TRUE,"completed",FALSE,"","","","",4.04,3.42,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","population_widened","question","protocol",TRUE,"completed",FALSE,"","","","",4.02,3.49,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","dictionary_column_missing","question","protocol",FALSE,"completed",FALSE,"","","","",3.77,3.28,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","outcome_unbound","question","protocol",FALSE,"completed",FALSE,"","","","",3.8,3.28,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","variable_without_role","question","protocol",FALSE,"completed",FALSE,"","","","",4.47,3.87,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","crate_file_tampered","metadata","package",TRUE,"completed",FALSE,"","","","",4.25,3.68,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","crate_file_undescribed","metadata","package",FALSE,"completed",FALSE,"","","","",4,3.41,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","column_undefined","metadata","package",FALSE,"completed",FALSE,"","","","",4.22,3.69,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","licence_not_iri","metadata","package",FALSE,"completed",FALSE,"","","","",4.21,3.62,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","lineage_broken","provenance","package",FALSE,"completed",FALSE,"","","","",4.13,3.54,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","validation_dropped","provenance","package",FALSE,"completed",FALSE,"","","","",3.98,3.45,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","action_two_kinds","provenance","package",FALSE,"completed",FALSE,"","","","",4.11,3.55,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","raw_changed","tampering","clean",TRUE,"integrity_failure",TRUE,"integrity","clean","during stage 'clean'","",0.98,0.55,0,0,0,FALSE,FALSE,FALSE
+"only_integrity",1,"contract_check+semantic+validator+z3","earlier_output_changed","tampering","report",TRUE,"integrity_failure",TRUE,"integrity","report","during stage 'report'","",2.87,2.39,0,0,0,FALSE,FALSE,FALSE

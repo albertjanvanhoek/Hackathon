@@ -1,4 +1,4 @@
-# Architecture v0.3: a formal question, Z3 from start to finish, FAIR by design, and OWL/SHACL beside Z3
+# Architecture v0.4: a formal question, Z3 from start to finish, FAIR by design, OWL/SHACL beside Z3, and the architecture as data
 
 *Written before the implementation (26 Nov 2026) and updated where the implementation refined it.*
 
@@ -222,3 +222,34 @@ through `@vocab`. OWL 2 RL is a rule profile: it derives what follows from the a
 reason about what is missing (open world) — closed-world requirements are SHACL's job. The lineage
 shape finds the spec, raw data and question by path suffix. External ontologies are aligned by
 axioms in `epi.ttl`, not imported.
+
+## 7. v0.4: the architecture as data, and an experiment that switches components
+
+*Added 30 Nov 2026.* Two questions: *what is the architecture, exactly?* and *what does each part add?*
+
+**The model** (`architecture.yaml`, rendered as `docs/ARCHITECTURE_MODEL.md`) lists every component that
+can stop, record or certify a run: where it acts, what it reads and checks, which requirements it
+guarantees, whether an evaluation run may switch it off (`toggle`), and which components audit it.
+Planned components (Lean, SPARQL competency questions, ODRL) are in the model as `planned`.
+`framework/check_architecture.R` proves with Z3 (`theory/architecture.smt2`) that the model is well
+formed and agrees with the code: every active component guarantees existing requirements and is
+implemented by existing files; the model's toggles are exactly the harness's (`COMPONENT_TOGGLES`);
+planned components cannot be switched; the stage gate names real components; and every switchable
+guard is audited by another component.
+
+**Switches.** `run_pipeline.R <spec> --eval --disable=validator,z3` runs without those components;
+the harness refuses `--disable` for real analyses. The configuration goes into `manifest.json`,
+`run_status.json` and the crate (`#configuration`, `#component/<toggle>`). A disabled guard is
+*declared*, never silently missing: the report says Z3 did not run; the crate writes provenance
+actions and ships `formal/`/`semantic/` only for components that ran; the package validator, Z3
+(`validator_enabled`, `semantic_enabled`) and SHACL (`stage_outputs_verified`, `configuration_declared`)
+check against the recorded configuration. Without this, switching one guard off would make the
+guards that audit it raise false alarms — the components are coupled through the record, and the
+model makes that coupling explicit (`audits`).
+
+**The experiment** (`experiments/ablation/`, protocol pre-registered in PECO form): a classified fault
+corpus derived from the adversarial probes; designs leave-one-out, single, full and factorial;
+outcomes detection, catching component, late detection, silent harm to the published conclusion,
+false alarms, and time per component. `--check` (used in CI on a small design) asserts that the
+experiment is sound: no false alarms, no injection errors, and every fault caught with all
+components on. Agent-mode runs (natural defects, tokens, retries, review time) are the next step.

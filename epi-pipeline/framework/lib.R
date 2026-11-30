@@ -159,6 +159,15 @@ check_semantic <- function(run_dir, set, required, nonce, exit_code) {
   errs
 }
 
+# ---- components that an evaluation run may switch off (architecture.yaml: toggle) ----
+COMPONENT_TOGGLES <- c("contract_check", "validator", "z3", "semantic", "integrity")
+# the configuration recorded in a manifest; a manifest without one (v0.3 and earlier) had everything on
+components_of <- function(manifest) {
+  on <- setNames(rep(TRUE, length(COMPONENT_TOGGLES)), COMPONENT_TOGGLES)
+  for (n in intersect(names(manifest$components), COMPONENT_TOGGLES)) on[[n]] <- isTRUE(manifest$components[[n]])
+  on
+}
+
 python_path <- function() Sys.which("python3")
 semantic_ready <- function() {
   if (!nzchar(python_path())) return(FALSE)

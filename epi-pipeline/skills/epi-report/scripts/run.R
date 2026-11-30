@@ -17,6 +17,9 @@ est  <- read.csv(rd("03_model", "estimates.csv"))
 mrep <- fromJSON(rd("03_model", "model_report.json"))
 Q    <- fromJSON(rd("00_protocol", "question.json"), simplifyVector = FALSE)
 formal_sets <- c("spec", "protocol", "clean", "analyse", "model", "visualise")
+manifest_cfg <- fromJSON(rd("manifest.json"), simplifyVector = FALSE)
+z3_on <- is.null(manifest_cfg$components) || !identical(manifest_cfg$components$z3, FALSE)   # evaluation runs may disable Z3
+if (!z3_on) formal_sets <- character()
 formal <- lapply(formal_sets, function(s) {
   f <- fromJSON(rd("formal", paste0(s, ".json")), simplifyVector = FALSE)
   kinds <- vapply(f$obligations, `[[`, "", "kind")
@@ -118,11 +121,13 @@ lines <- c(
           res$cleaning$n_conflicting_duplicates, res$cleaning$n_excluded, res$cleaning$n_transformations, res$cleaning$n_flags), "",
   if (length(issues)) md_table(data.frame(flag = names(issues), n = unlist(issues))) else "No anomalies flagged.", "",
   "## Formal verification", "",
+  if (length(fm)) c(
   "Proof obligations discharged with Z3 for every step so far (SMT-LIB instances in `formal/`, re-runnable with `z3`):", "",
   md_table(data.frame(set = fm$set, obligations = as.character(fm$n_obligations), theorems = as.character(fm$n_theorems),
                       result = ifelse(fm$passed, "all discharged", "FAILED"))), "",
   sprintf("Solver: %s. The obligations of this report (verdict and claims licensed by the evidence) and of the FAIR package are discharged after it is written: `formal/report.json`, `formal/package.json`.",
-          fm$solver[1]), "",
+          fm$solver[1]), "") else c(
+  "Not run: Z3 was disabled in this evaluation run (`manifest.json`: components). Nothing in this report was formally verified.", ""),
   "## Provenance", "",
   sprintf("- Input data md5 `%s`, spec md5 `%s` (snapshots in `input/`, verified by the harness after every stage)",
           res$provenance$raw_md5, res$provenance$spec_md5),

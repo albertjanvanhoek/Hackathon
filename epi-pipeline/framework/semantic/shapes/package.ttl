@@ -82,15 +82,27 @@ epish:provenance_covers_stages a sh:NodeShape ;
 epish:stage_outputs_verified a sh:NodeShape ;
     sh:target [ a sh:SPARQLTarget ; sh:prefixes epish:prefixes ;
                 sh:select "SELECT DISTINCT ?this WHERE { ?a a epi:StageRun ; prov:generated ?this }" ] ;
-    sh:description "Every output of a stage run was checked by its independent validator and by Z3, and by the semantic check where the contract requires one." ;
-    sh:property [ sh:path epi:isObjectOf ; sh:qualifiedValueShape [ sh:class epi:Validation ] ; sh:qualifiedMinCount 1 ;
-                  sh:message "stage output not checked by an independent validator" ] ;
-    sh:property [ sh:path epi:isObjectOf ; sh:qualifiedValueShape [ sh:class epi:FormalVerification ] ; sh:qualifiedMinCount 1 ;
-                  sh:message "stage output not covered by a Z3 verification" ] ;
+    sh:description "Every output of a stage run was checked by its independent validator, by Z3 and by the semantic check where the contract requires one - each only if the run's recorded configuration had that component enabled (a disabled guard is declared, never silently missing)." ;
+    sh:sparql [ a sh:SPARQLConstraint ; sh:prefixes epish:prefixes ;
+                sh:message "stage output not checked by an independent validator" ;
+                sh:select """SELECT $this WHERE { ?a prov:generated $this ; epi:requiresValidation true .
+                             FILTER NOT EXISTS { ?v a epi:Validation ; prov:used $this } }""" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ; sh:prefixes epish:prefixes ;
+                sh:message "stage output not covered by a Z3 verification" ;
+                sh:select """SELECT $this WHERE { ?a prov:generated $this ; epi:requiresFormalVerification true .
+                             FILTER NOT EXISTS { ?f a epi:FormalVerification ; prov:used $this } }""" ] ;
     sh:sparql [ a sh:SPARQLConstraint ; sh:prefixes epish:prefixes ;
                 sh:message "stage output of a stage that requires a semantic check was not checked by one" ;
                 sh:select """SELECT $this WHERE { ?a prov:generated $this ; epi:requiresSemanticCheck true .
                              FILTER NOT EXISTS { ?c a epi:SemanticCheck ; prov:used $this } }""" ] .
+
+epish:configuration_declared a sh:NodeShape ;
+    sh:targetClass epi:Component ;
+    sh:description "The crate declares, for every guard component, whether it ran, and the declaration equals the configuration the harness recorded (manifest.json)." ;
+    sh:sparql [ a sh:SPARQLConstraint ; sh:prefixes epish:prefixes ;
+                sh:message "the crate's declaration of component {$this} is missing or differs from the recorded configuration" ;
+                sh:select """SELECT $this WHERE { $this epi:enabled ?on .
+                             FILTER NOT EXISTS { $this schema:value ?v FILTER (STR(?v) = IF(?on, "enabled", "disabled")) } }""" ] .
 
 epish:lineage_reaches_inputs a sh:NodeShape ;
     sh:target [ a sh:SPARQLTarget ; sh:prefixes epish:prefixes ;

@@ -1,4 +1,4 @@
-# epi-pipeline v0.3 — a framework for agent-run outbreak analysis
+# epi-pipeline v0.4 — a framework for agent-run outbreak analysis
 
 An end-to-end pipeline from a raw linelist to a report and a FAIR package, built from SKILL.md
 files with deterministic R scripts, driven by a harness that decides — independently of the
@@ -9,6 +9,10 @@ obligations from the spec to the published package, and an RO-Crate as the outpu
 PROV-O and SKOS, a knowledge graph of every run, and SHACL shapes on the locked question and on the
 published crate. Z3 checks the values; OWL/SHACL check the meaning and links of the metadata; each
 layer verifies the other's results (see [§6 of the architecture](docs/ARCHITECTURE.md)).
+**v0.4** (30 Nov 2026) makes the architecture itself data (`architecture.yaml`, proved consistent with
+the harness by Z3) and adds an experiment that switches guard components on and off against a
+classified fault corpus, measuring detection, silent harm, false alarms and time per component
+([`experiments/ablation/`](experiments/ablation/README.md), [§7](docs/ARCHITECTURE.md)).
 Design: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The request, formalised and traced:
 [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md).
 
@@ -35,6 +39,7 @@ spec ─► preflight ─► protocol ─► clean ─► analyse ─► model �
 | **Contracts and dictionary** | `contracts.yaml`, `dictionary.yaml` | outputs with columns, required check ids, required Z3 obligation ids, spec schema; a definition for every column — enforced by the harness and proved by Z3. |
 | **Formal question** | spec `question:`, `skills/epi-protocol` | PECO with plain-language, operational and SMT-LIB layers, fixed before data processing and approved by a human. |
 | **Z3 layer** | `framework/formal/` | SMT-LIB 2.6 obligations for every step, independent fact extraction, vacuity guard, self-contained re-runnable instances. |
+| **Architecture model** (v0.4) | `architecture.yaml`, `framework/check_architecture.R` | every component, what it checks and guarantees, which can be switched off and who audits it; Z3 proves the model agrees with the harness. Evaluation runs can `--disable` components; a disabled guard is declared in the manifest and crate, and auditors check against it. |
 | **Semantic layer** (v0.3) | `framework/semantic/` | OWL 2 RL ontology (`epi.ttl`), knowledge graph built from upstream sources (`kg.py`), SHACL shapes on the question (`protocol`) and the crate (`package`), consistency and non-vacuity guards; results bound like Z3's, and checked by Z3. |
 | **Harness** | `run_pipeline.R`, `framework/lib.R` | spec preflight (schema + Z3); read-only input snapshot; a stage passes only with exit 0 **and** a fresh passing `validation.json` **and** a fresh `formal/<stage>.json` with every obligation discharged; integrity of inputs, code, validated outputs and formal results after every stage; unique run ids; manifest. |
 | **Approvals** | `framework/approve.R` | human-only (terminal confirmation); bound to hashes of inputs, spec, code, reviewed outputs and their Z3 results; `--resume` refuses on any mismatch. `--eval` is refused for real specs. |
@@ -42,7 +47,7 @@ spec ─► preflight ─► protocol ─► clean ─► analyse ─► model �
 
 Plus the tool-use policy (`framework/TOOL_POLICY.md`, `framework/guardrails/`). Measurement:
 `evals/` (scored synthetic cases, an accepted baseline that never moves by itself, multi-seed
-calibration), `tests/` (61 adversarial probes) and `framework/check_requirements.R`.
+calibration), `tests/` (65 adversarial probes), `experiments/ablation/` (what each component adds) and `framework/check_requirements.R`.
 
 ## Quick start
 
@@ -56,7 +61,9 @@ pandoc optional (HTML report).
 cd epi-pipeline
 Rscript framework/lint_skills.R                       # skills and formal theories meet the standard
 Rscript framework/check_requirements.R                # Z3: every requirement implemented and verified
-Rscript tests/run_adversarial.R                       # 61 probes
+Rscript framework/check_architecture.R                # Z3: the architecture model agrees with the harness
+Rscript tests/run_adversarial.R                       # 65 probes
+Rscript experiments/ablation/run_ablation.R --design=loo   # switch components off, inject faults, measure
 Rscript evals/score.R                                 # scoreboard vs accepted baseline
 Rscript evals/calibration.R                           # bias / coverage over 200 seeds per scenario
 
@@ -209,7 +216,9 @@ through the new harness and now gives `uncertain_observation`.
 |---|---|
 | `contracts.yaml` | stage contracts (checks and Z3 obligations) and spec schema |
 | `dictionary.yaml` | variable definitions for every contract table |
-| `requirements.yaml` | the v0.2 and v0.3 requests as traced requirements (rendered in `docs/REQUIREMENTS.md`) |
+| `architecture.yaml` | the architecture as data: components, toggles, guarantees, audits (rendered in `docs/ARCHITECTURE_MODEL.md`) |
+| `experiments/ablation/` | protocol, fault corpus, runner, results of the component ablation |
+| `requirements.yaml` | the v0.2, v0.3 and v0.4 requests as traced requirements (rendered in `docs/REQUIREMENTS.md`) |
 | `run_pipeline.R` | harness |
 | `framework/` | lib, validator helper, approve, lint, requirements check, skill standard and template, tool policy, guardrails |
 | `framework/formal/` | Z3 layer: `smt.R`, `facts.R`, `prove.R`, `theory/*.smt2` |

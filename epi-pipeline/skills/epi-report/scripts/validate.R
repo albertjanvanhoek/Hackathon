@@ -81,6 +81,10 @@ V$safe("question_stated", {
 
 # formal summary: read the Z3 results independently and compare with the table in the report
 V$safe("formal_summary_matches", {
+  mf <- jsonlite::fromJSON(V$path("manifest.json"), simplifyVector = FALSE)
+  if (identical(mf$components$z3, FALSE)) {
+    any(grepl("Not run: Z3 was disabled", md, fixed = TRUE)) && !any(grepl("all discharged", md, fixed = TRUE))
+  } else {
   sets <- c("spec", "protocol", "clean", "analyse", "model", "visualise")
   rows <- vapply(sets, function(s) {
     f <- jsonlite::fromJSON(V$path("formal", paste0(s, ".json")), simplifyVector = FALSE)
@@ -89,6 +93,7 @@ V$safe("formal_summary_matches", {
     sprintf("| %s | %d | %d | %s |", s, length(f$obligations), sum(kinds == "theorem"), if (ok) "all discharged" else "FAILED")
   }, "")
   all(rows %in% md) && !any(grepl("| FAILED |", md, fixed = TRUE))
+  }
 }, "one row per formal set, recomputed from formal/<set>.json")
 
 if (file.exists(V$path("05_report", "report.html")))

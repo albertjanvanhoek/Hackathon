@@ -25,6 +25,8 @@ BASE = "https://crate.invalid/"   # reserved TLD: crate-local identifiers, never
 EPI = Namespace("https://albertjanvanhoek.github.io/hackathon/epi#")
 SCHEMA = Namespace("http://schema.org/")
 
+TOGGLES = ("contract_check", "validator", "z3", "semantic", "integrity")   # architecture.yaml: toggle
+
 PECO = {  # question.json key -> (crate id suffix, class)
     "population": ("population", EPI.Population),
     "exposure": ("exposure", EPI.Exposure),
@@ -177,6 +179,15 @@ def contract_graph(contracts, spec, manifest):
     g = new_graph()
     checkpoints = set(spec.get("checkpoints") or [])
     analysis = (manifest or {}).get("mode") == "analysis"
+    recorded = (manifest or {}).get("components") or {}
+
+    def on(t):  # a manifest without a configuration (v0.3 and earlier) had every component on
+        return recorded.get(t, True) is not False
+
+    for t in TOGGLES:
+        comp = iri(f"#component/{t}")
+        g.add((comp, RDF.type, EPI.Component))
+        g.add((comp, EPI.enabled, Literal(on(t))))
     for st in contracts["stages"]:
         name, skill = st["name"], st["skill"]
         sk = iri(f"#skill/{os.path.basename(skill)}")
@@ -186,8 +197,12 @@ def contract_graph(contracts, spec, manifest):
         action = iri(f"#action/{name}")
         if name in checkpoints and analysis:
             g.add((action, EPI.requiresApproval, Literal(True)))
-        if st.get("semantic"):
+        if st.get("semantic") and on("semantic"):
             g.add((action, EPI.requiresSemanticCheck, Literal(True)))
+        if on("validator"):
+            g.add((action, EPI.requiresValidation, Literal(True)))
+        if on("z3"):
+            g.add((action, EPI.requiresFormalVerification, Literal(True)))
     g.add((iri("#z3"), RDF.type, EPI.Prover))
     g.add((iri("#pyshacl"), RDF.type, EPI.ShapeChecker))
     return g

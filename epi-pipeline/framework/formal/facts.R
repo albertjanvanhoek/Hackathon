@@ -326,6 +326,9 @@ package_facts <- function(ctx) {
   sets <- c("spec", "protocol", "clean", "analyse", "model", "visualise", "report")
   inc <- sets[vapply(sets, function(s) all(file.exists(file.path(crate, "formal", paste0(s, c(".smt2", ".out", ".json"))))), TRUE)]
   passed <- inc[vapply(inc, function(s) isTRUE(fromJSON(file.path(crate, "formal", paste0(s, ".json")))$passed), TRUE)]
+  sem_inc <- sets[vapply(sets, function(s) all(file.exists(file.path(crate, "semantic", paste0(s, c(".kg.nt", ".report.ttl", ".json"))))), TRUE)]
+  sem_passed <- sem_inc[vapply(sem_inc, function(s) { r <- fromJSON(file.path(crate, "semantic", paste0(s, ".json")), simplifyVector = FALSE)
+    isTRUE(r$passed) && length(r$checks) > 0 && all(vapply(r$checks, function(c) isTRUE(c$passed), TRUE)) }, TRUE)]
   withheld <- sub("^#withheld/", "", grep("^#withheld/", names(byid), value = TRUE))
   stages <- vapply(ctx$contracts$stages, `[[`, "", "name"); prior <- stages[seq_len(match("package", stages) - 1)]
   complete_action <- function(s) {
@@ -349,6 +352,7 @@ package_facts <- function(ctx) {
     def_const("has_keywords", "Bool", smt_bool(nonempty(root$keywords))),
     def_const("has_research_question", "Bool", smt_bool("#research-question" %in% as_ids(root$about) && !is.null(byid[["#research-question"]]))),
     def_pred1("formal_set_included", inc), def_pred1("formal_set_passed", passed),
+    def_pred1("semantic_set_included", sem_inc), def_pred1("semantic_set_passed", sem_passed),
     def_const("row_level_include", "Bool", smt_bool(identical(ctx$spec$fair$row_level_data, "include"))),
     def_pred1("withheld", withheld),
     def_pred1("prior_stage", prior), def_pred1("action_for_stage", prior[vapply(prior, complete_action, TRUE)]))
@@ -362,7 +366,8 @@ verification_refs <- function(root) {
     { ob <- parse_obligations(readLines(f)); if (nrow(ob)) paste0(sub("\\.smt2$", "", basename(f)), "/", ob$id) }))
   pr <- readLines(file.path(root, "tests/adversarial/probes.R"))
   probes <- sub('.*probe\\("([A-Za-z0-9_]+)".*', "\\1", grep('^probe\\("', pr, value = TRUE))
-  list(check = checks, obligation = obl, probe = probes)
+  sem <- unlist(lapply(contracts$stages, function(s) if (length(s$semantic)) paste0(s$name, "/", unlist(s$semantic))))
+  list(check = checks, obligation = obl, probe = probes, semantic = sem)
 }
 
 requirements_facts <- function(ctx) {
@@ -371,6 +376,7 @@ requirements_facts <- function(ctx) {
   ok_ref <- function(x) {
     kind <- sub(":.*$", "", x); val <- sub("^[a-z]+:", "", x)
     switch(kind, check = val %in% refs$check, obligation = val %in% refs$obligation, probe = val %in% refs$probe,
+           semantic = val %in% refs$semantic,
            script = file.exists(file.path(ctx$root, val)), FALSE)
   }
   ids <- vapply(rq, `[[`, "", "id")

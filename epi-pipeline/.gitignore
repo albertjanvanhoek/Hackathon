@@ -3,3 +3,4 @@ evals/runs/
 evals/scoreboard_history.csv
 .Rhistory
 .RData
+__pycache__/

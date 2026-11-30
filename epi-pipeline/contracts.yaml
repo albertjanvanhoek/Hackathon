@@ -5,7 +5,10 @@
 # Per stage: outputs (with columns), required validator checks, and required formal
 # obligations ('formal'): ids of obligations in framework/formal/theory/<stage>.smt2 that Z3
 # must discharge after the validator passes. 'formal_spec' is checked before a run starts.
-version: "0.2"
+# v0.3: optional 'semantic': ids of checks of the semantic layer (framework/semantic/: OWL 2 RL
+# closure with ontology/epi.ttl, then the SHACL shapes in shapes/<stage>.ttl) that must pass after
+# Z3. 'graph_consistent' (the OWL consistency guard) comes first; the other ids are node shapes.
+version: "0.3"
 
 formal_spec: [facts_consistent, onset_window_ordered, truncation_shorter_than_observation,
               age_bands_cover_range, generation_interval_positive, drift_threshold_in_unit_interval,
@@ -28,6 +31,8 @@ stages:
              duration_positive_ordered, R_same_side_of_one, population_matches_spec,
              exposure_comparator_contrast, time_frame_within_observation, dictionary_matches_contract,
              peco_variables_in_dictionary, dictionary_domains_match_spec]
+    semantic: [graph_consistent, question_peco_complete, peco_element_defined, peco_bound_to_dictionary,
+               effect_measure_specified, variable_defined, categorical_has_code_list, table_has_variables]
 
   - name: clean
     skill: skills/epi-clean
@@ -109,7 +114,12 @@ stages:
                       formal_results_copied]
     formal: [facts_consistent, required_contents_present, every_file_described, checksums_match,
              tables_fully_described, required_metadata_present, upstream_formal_passed,
-             row_level_policy_respected, provenance_covers_stages]
+             upstream_semantic_passed, row_level_policy_respected, provenance_covers_stages]
+    semantic: [graph_consistent, question_peco_complete, peco_element_defined, peco_bound_to_dictionary,
+               effect_measure_specified, variable_defined, categorical_has_code_list, table_has_variables,
+               root_dataset_fair, data_entity_integrity, table_columns_defined, dictionary_tables_published,
+               peco_variables_published, provenance_covers_stages, stage_outputs_verified,
+               lineage_reaches_inputs, checkpoints_approved]
 
 # Spec schema, checked before any stage runs ("preflight"), followed by the Z3 'spec' set.
 # type: string | date | integer | number | list | map | enum | all_or_list | all_or_range

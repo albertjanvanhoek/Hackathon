@@ -1,0 +1,186 @@
+@prefix epi:    <https://albertjanvanhoek.github.io/hackathon/epi#> .
+@prefix schema: <http://schema.org/> .
+@prefix prov:   <http://www.w3.org/ns/prov#> .
+@prefix skos:   <http://www.w3.org/2004/02/skos/core#> .
+@prefix dct:    <http://purl.org/dc/terms/> .
+@prefix owl:    <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs:   <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix rdf:    <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xsd:    <http://www.w3.org/2001/XMLSchema#> .
+
+# epi.ttl: the epi-pipeline ontology (OWL 2 RL profile).
+#
+# The ladder: taxonomy (dictionary.yaml: variables, types, roles) -> ontology (this file:
+# classes, properties, alignment) -> knowledge graph (framework/semantic/kg.py: the question,
+# the data dictionary and the RO-Crate of one run) -> guardrails (framework/semantic/shapes/*.ttl,
+# SHACL). Z3 (framework/formal/) checks the arithmetic and logic of the values; this layer checks
+# the meaning and structure of the published metadata, in shared vocabularies.
+#
+# Pick and roll: the terms come from existing vocabularies wherever one fits:
+#   schema.org (what RO-Crate uses), PROV-O (provenance), SKOS (code lists and roles),
+#   Dublin Core terms. Only what none of them has gets an epi: term.
+#
+# Reasoning: framework/semantic/check.py computes the OWL 2 RL closure (owlrl) before SHACL.
+# Nothing here declares an rdfs:range on a property whose target a shape checks: a range
+# would make the reasoner *infer* the very type the shape is meant to *find*, so the check
+# would hold vacuously.
+
+<https://albertjanvanhoek.github.io/hackathon/epi>
+    a owl:Ontology ;
+    dct:title "epi-pipeline ontology" ;
+    dct:description "Classes and properties for a formal research question (PECO), a data dictionary and the provenance of an epi-pipeline run, aligned to schema.org, PROV-O and SKOS." ;
+    owl:versionInfo "0.3" ;
+    dct:license <https://spdx.org/licenses/CC-BY-4.0> .
+
+# ---- research question (PECO) -----------------------------------------------------------------
+
+epi:ResearchQuestion a owl:Class ;
+    rdfs:subClassOf schema:CreativeWork ;
+    rdfs:label "research question" ;
+    rdfs:comment "A research question in PECO form, fixed before any data are processed (00_protocol/question.json)." .
+
+epi:PecoElement a owl:Class ;
+    rdfs:subClassOf schema:PropertyValue ;
+    rdfs:label "PECO element" .
+
+epi:Population    a owl:Class ; rdfs:subClassOf epi:PecoElement ; rdfs:label "population" .
+epi:Exposure      a owl:Class ; rdfs:subClassOf epi:PecoElement ; rdfs:label "exposure" .
+epi:Comparator    a owl:Class ; rdfs:subClassOf epi:PecoElement ; rdfs:label "comparator" .
+epi:Outcome       a owl:Class ; rdfs:subClassOf epi:PecoElement ; rdfs:label "outcome" .
+epi:EffectMeasure a owl:Class ; rdfs:subClassOf epi:PecoElement ; rdfs:label "effect measure" .
+epi:TimeFrame     a owl:Class ; rdfs:subClassOf epi:PecoElement ; rdfs:label "time frame" .
+
+# A node is at most one kind of PECO element: the hot-dog-and-sandwich rule. If a run ever types
+# one node as two of these, the closure contains a disjointness clash and the
+# 'graph_consistent' check fails.
+[] a owl:AllDisjointClasses ;
+    owl:members ( epi:Population epi:Exposure epi:Comparator epi:Outcome epi:EffectMeasure epi:TimeFrame ) .
+
+epi:boundTo a owl:ObjectProperty ;
+    rdfs:domain epi:PecoElement ;
+    rdfs:label "bound to" ;
+    rdfs:comment "The data-dictionary variable that operationalises a PECO element (00_protocol/question.json: variables). No range on purpose: the shapes check that the target is a defined variable." .
+
+epi:confidenceLevel a owl:DatatypeProperty, owl:FunctionalProperty ;
+    rdfs:domain epi:EffectMeasure ;
+    rdfs:range xsd:decimal ;
+    rdfs:label "confidence level" .
+
+epi:onsetDayOffset a owl:DatatypeProperty, owl:FunctionalProperty ;
+    rdfs:label "onset day offset" ;
+    rdfs:comment "Exposure: onset on day t+1 (offset 1); comparator: onset on day t (offset 0)." .
+
+# ---- data dictionary ----------------------------------------------------------------------------
+
+epi:DataTable a owl:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "data table" .
+
+epi:Variable a owl:Class ;
+    rdfs:subClassOf schema:PropertyValue ;
+    rdfs:label "variable" ;
+    rdfs:comment "A column of a table, defined in the data dictionary. Its IRI is the one the RO-Crate uses in variableMeasured (#var/<file>/<column>), so the crate's description and the dictionary's definition land on one node." .
+
+epi:hasVariable a owl:ObjectProperty ;
+    rdfs:domain epi:DataTable ;
+    owl:inverseOf epi:inTable ;
+    rdfs:label "has variable" .
+
+epi:inTable a owl:ObjectProperty ;
+    rdfs:label "in table" .
+
+# RO-Crate's variableMeasured is our hasVariable; with the inverse above, every measured column
+# also gets inTable, and every table that measures something is a DataTable (domain).
+schema:variableMeasured rdfs:subPropertyOf epi:hasVariable .
+
+epi:valueType a owl:DatatypeProperty, owl:FunctionalProperty ;
+    rdfs:label "value type" ;
+    rdfs:comment "string | date | integer | number | boolean | categorical (dictionary.yaml)." .
+
+epi:missingCoding a owl:DatatypeProperty ;
+    rdfs:label "missing coding" .
+
+epi:role a owl:ObjectProperty ;
+    rdfs:label "role" ;
+    rdfs:comment "The variable's role, a concept in epi:Roles." .
+
+epi:codeList a owl:ObjectProperty ;
+    rdfs:label "code list" ;
+    rdfs:comment "For a categorical variable: the SKOS concept scheme of its allowed values." .
+
+epi:Roles a skos:ConceptScheme ;
+    skos:prefLabel "Variable roles (dictionary.yaml)" .
+epi:identifier         a skos:Concept ; skos:inScheme epi:Roles ; skos:topConceptOf epi:Roles ; skos:notation "identifier" .
+epi:population         a skos:Concept ; skos:inScheme epi:Roles ; skos:topConceptOf epi:Roles ; skos:notation "population" .
+epi:outcome_timing     a skos:Concept ; skos:inScheme epi:Roles ; skos:topConceptOf epi:Roles ; skos:notation "outcome_timing" .
+epi:observation_timing a skos:Concept ; skos:inScheme epi:Roles ; skos:topConceptOf epi:Roles ; skos:notation "observation_timing" .
+epi:exposure           a skos:Concept ; skos:inScheme epi:Roles ; skos:topConceptOf epi:Roles ; skos:notation "exposure" .
+epi:outcome            a skos:Concept ; skos:inScheme epi:Roles ; skos:topConceptOf epi:Roles ; skos:notation "outcome" .
+epi:estimate           a skos:Concept ; skos:inScheme epi:Roles ; skos:topConceptOf epi:Roles ; skos:notation "estimate" .
+epi:diagnostic         a skos:Concept ; skos:inScheme epi:Roles ; skos:topConceptOf epi:Roles ; skos:notation "diagnostic" .
+epi:provenance         a skos:Concept ; skos:inScheme epi:Roles ; skos:topConceptOf epi:Roles ; skos:notation "provenance" .
+epi:metadata           a skos:Concept ; skos:inScheme epi:Roles ; skos:topConceptOf epi:Roles ; skos:notation "metadata" .
+
+# ---- provenance: RO-Crate (schema.org) read as PROV-O -------------------------------------------
+
+schema:CreateAction rdfs:subClassOf prov:Activity .
+schema:ReviewAction rdfs:subClassOf prov:Activity .
+schema:MediaObject  rdfs:subClassOf prov:Entity .      # RO-Crate's File
+
+schema:object rdfs:subPropertyOf prov:used .
+schema:result rdfs:subPropertyOf prov:generated .
+schema:agent  rdfs:subPropertyOf prov:wasAssociatedWith .
+prov:generated owl:inverseOf prov:wasGeneratedBy .
+
+epi:isObjectOf a owl:ObjectProperty ;
+    owl:inverseOf schema:object ;
+    rdfs:label "is object of" ;
+    rdfs:comment "From an entity to the actions (validation, verification, review) that took it as object." .
+
+# Lineage: E depends on X if E was generated by an activity that used X; transitively.
+epi:dependsOn a owl:ObjectProperty, owl:TransitiveProperty ;
+    owl:propertyChainAxiom ( prov:wasGeneratedBy prov:used ) ;
+    rdfs:label "depends on" .
+prov:wasDerivedFrom rdfs:subPropertyOf epi:dependsOn .
+
+# Instruments, typed by the knowledge graph from contracts.yaml
+epi:Skill      a owl:Class ; rdfs:subClassOf schema:SoftwareApplication ; rdfs:label "stage skill" .
+epi:Validator  a owl:Class ; rdfs:subClassOf schema:SoftwareSourceCode ; rdfs:label "independent stage validator" .
+epi:Prover     a owl:Class ; rdfs:subClassOf schema:SoftwareApplication ; rdfs:label "SMT prover (Z3)" .
+epi:ShapeChecker a owl:Class ; rdfs:subClassOf schema:SoftwareApplication ; rdfs:label "SHACL engine (pySHACL)" .
+
+# Kinds of action, *defined* (necessary and sufficient) by their instrument: the reasoner
+# classifies every CreateAction in the crate.
+epi:StageRun a owl:Class ;
+    rdfs:label "stage run" ;
+    owl:equivalentClass [ owl:intersectionOf ( schema:CreateAction
+        [ a owl:Restriction ; owl:onProperty schema:instrument ; owl:someValuesFrom epi:Skill ] ) ] .
+
+epi:Validation a owl:Class ;
+    rdfs:label "validation" ;
+    owl:equivalentClass [ owl:intersectionOf ( schema:CreateAction
+        [ a owl:Restriction ; owl:onProperty schema:instrument ; owl:someValuesFrom epi:Validator ] ) ] .
+
+epi:FormalVerification a owl:Class ;
+    rdfs:label "formal verification (Z3)" ;
+    owl:equivalentClass [ owl:intersectionOf ( schema:CreateAction
+        [ a owl:Restriction ; owl:onProperty schema:instrument ; owl:someValuesFrom epi:Prover ] ) ] .
+
+epi:SemanticCheck a owl:Class ;
+    rdfs:label "semantic check (OWL/SHACL)" ;
+    owl:equivalentClass [ owl:intersectionOf ( schema:CreateAction
+        [ a owl:Restriction ; owl:onProperty schema:instrument ; owl:someValuesFrom epi:ShapeChecker ] ) ] .
+
+[] a owl:AllDisjointClasses ;
+    owl:members ( epi:StageRun epi:Validation epi:FormalVerification epi:SemanticCheck ) .
+
+epi:requiresApproval a owl:DatatypeProperty ;
+    rdfs:label "requires approval" ;
+    rdfs:comment "True for a stage run at a spec checkpoint in an analysis (not evaluation) run." .
+
+epi:requiresSemanticCheck a owl:DatatypeProperty ;
+    rdfs:label "requires semantic check" ;
+    rdfs:comment "True for a stage run whose contract lists semantic (OWL/SHACL) checks." .
+
+epi:forStage a owl:DatatypeProperty ;
+    rdfs:label "for stage" .

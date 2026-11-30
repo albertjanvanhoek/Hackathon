@@ -68,6 +68,22 @@ expected result from Z3.
 - Z7. Add a `formal_*` failure probe that neutralises the validator and shows that Z3 alone
   rejects the error the obligation is about.
 
+### 4a. Rules for semantic checks (v0.3, `framework/semantic/`)
+
+- O1. A stage may list `semantic:` check ids in `contracts.yaml`. The first is `graph_consistent`
+  (OWL 2 RL consistency guard); every other id is a node shape *with a target* in
+  `framework/semantic/shapes/protocol.ttl` or `shapes/<stage>.ttl`, and every targeted shape in
+  those files is required (lint enforces both). Each id is documented under `## Formal obligations`.
+- O2. The knowledge graph is built by `framework/semantic/kg.py` (protected) from upstream sources;
+  a stage never writes RDF about itself. New terms go in `ontology/epi.ttl` only when schema.org,
+  PROV-O, SKOS or Dublin Core have none.
+- O3. Do not declare an `rdfs:range` (or domain) that would let the reasoner infer the type a shape
+  is meant to find; the check would then hold vacuously.
+- O4. A shape with no focus nodes fails. Annotate `epi:vacuousAllowed "<reason>"` only when the
+  absence of focus nodes is itself correct (e.g. no checkpoints in evaluation runs).
+- O5. Add a `semantic_*` failure probe that neutralises the validator, passes Z3, and shows that
+  the semantic check alone rejects the error.
+
 ## 5. Rules for `SKILL.md`
 
 Frontmatter: `name` (= folder name), `description` (when to use it), `stage` (= contract name).

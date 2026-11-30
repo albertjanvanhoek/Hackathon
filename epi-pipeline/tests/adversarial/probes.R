@@ -360,3 +360,88 @@ probe("requirements_trace_detects_gap", stage = "framework", finding = "R", "a r
   r <- run_r("framework/check_requirements.R")
   list(ok = r$code == 1 && any(grepl("every_requirement_verified", r$out)), detail = sprintf("exit %d", r$code))
 })
+
+# ---- semantic layer: OWL 2 RL + SHACL (v0.3) --------------------------------------------------
+# Each probe breaks something that the validator (neutralised) and Z3 do not look at, so that
+# the semantic checks have to catch it on their own; the run must stop at the stage's semantic step.
+expect_semantic_fail <- function(res, stage, check) {
+  d <- paste(res$status$details, collapse = " | ")
+  ok <- res$code == 1 && identical(res$status$status, "failed") && !(stage %in% res$status$completed_stages) &&
+    grepl("semantic checks", res$status$message %||% "") && grepl(check, d, fixed = TRUE)
+  list(ok = ok, detail = sprintf("exit %d, status %s; %s", res$code, res$status$status, substr(paste(res$status$message, d), 1, 200)))
+}
+edit_crate_metadata <- function(code) inject(stage_script("package"), c(
+  'm <- jsonlite::fromJSON(file.path(crate, "ro-crate-metadata.json"), simplifyVector = FALSE)',
+  'byid <- function(i) which(vapply(m[["@graph"]], function(e) e[["@id"]], "") == i)', code,
+  'jsonlite::write_json(m, file.path(crate, "ro-crate-metadata.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA)'))
+
+probe("semantic_protocol_outcome_unbound", stage = "protocol", finding = "S", "the outcome is bound to no variable in question.json (validator neutralised)", function() {
+  fake_validator("protocol")
+  inject(stage_script("protocol"), c('q <- jsonlite::fromJSON(file.path(out, "question.json"), simplifyVector = FALSE)',
+    'q$variables <- Filter(function(v) !grepl("outcome", v$role), q$variables)',
+    'jsonlite::write_json(q, file.path(out, "question.json"), auto_unbox = TRUE, pretty = TRUE, null = "null", digits = NA)'))
+  expect_semantic_fail(run_harness(EVAL_SPEC, "--eval"), "protocol", "peco_bound_to_dictionary")
+})
+probe("semantic_protocol_variable_without_role", stage = "protocol", finding = "S", "a dictionary variable without a role (validator neutralised)", function() {
+  fake_validator("protocol")
+  inject(stage_script("protocol"), c('d <- jsonlite::fromJSON(file.path(out, "data_dictionary.json"), simplifyVector = FALSE)',
+    'i <- which(vapply(d$resources, `[[`, "", "path") == "02_analyse/incidence_daily.csv")',
+    'd$resources[[i]]$schema$fields[[2]][["x-peco-role"]] <- ""',
+    'jsonlite::write_json(d, file.path(out, "data_dictionary.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA)'))
+  expect_semantic_fail(run_harness(EVAL_SPEC, "--eval"), "protocol", "variable_defined")
+})
+probe("semantic_package_undefined_column", stage = "package", finding = "S", "a published table measures a column the dictionary does not define (validator neutralised)", function() {
+  fake_validator("package")
+  edit_crate_metadata(c('i <- byid("02_analyse/incidence_daily.csv")',
+    'm[["@graph"]][[i]]$variableMeasured <- c(m[["@graph"]][[i]]$variableMeasured, list(list(`@id` = "#var/02_analyse/incidence_daily.csv/undefined")))'))
+  expect_semantic_fail(run_harness(EVAL_SPEC, "--eval"), "package", "table_columns_defined")
+})
+probe("semantic_package_lineage_broken", stage = "package", finding = "S", "the provenance no longer links the results to the spec (validator neutralised)", function() {
+  fake_validator("package")
+  edit_crate_metadata(c('i <- byid("#action/protocol")', 'm[["@graph"]][[i]]$object <- list(`@id` = "README.md")'))
+  expect_semantic_fail(run_harness(EVAL_SPEC, "--eval"), "package", "lineage_reaches_inputs")
+})
+probe("semantic_package_validation_missing", stage = "package", finding = "S", "the provenance drops a stage's validation (validator neutralised)", function() {
+  fake_validator("package")
+  edit_crate_metadata(c('m[["@graph"]] <- m[["@graph"]][-byid("#action/model/validate")]',
+    'r <- byid("./"); m[["@graph"]][[r]]$mentions <- Filter(function(x) x[["@id"]] != "#action/model/validate", m[["@graph"]][[r]]$mentions)'))
+  expect_semantic_fail(run_harness(EVAL_SPEC, "--eval"), "package", "stage_outputs_verified")
+})
+probe("semantic_package_action_two_kinds", stage = "package", finding = "S", "an action classified as both a stage run and a Z3 verification: OWL disjointness (validator neutralised)", function() {
+  fake_validator("package")
+  edit_crate_metadata(c('i <- byid("#action/model/formal")',
+    'm[["@graph"]][[i]]$instrument <- list(list(`@id` = "#z3"), list(`@id` = "#skill/epi-model"))'))
+  expect_semantic_fail(run_harness(EVAL_SPEC, "--eval"), "package", "graph_consistent")
+})
+probe("semantic_vacuous_shape_fails", stage = "package", finding = "S", "a shape with no focus nodes fails instead of holding vacuously", function() {
+  r <- run_harness(EVAL_SPEC, "--eval")
+  if (r$code != 0) return(list(ok = FALSE, detail = sprintf("run exit %d", r$code)))
+  meta <- file.path(r$run_dir, "06_package", "crate", "ro-crate-metadata.json"); Sys.chmod(meta, "0644")
+  m <- jsonlite::fromJSON(meta, simplifyVector = FALSE)
+  m[["@graph"]] <- Filter(function(e) !identical(e[["@type"]], "CreateAction"), m[["@graph"]])
+  jsonlite::write_json(m, meta, auto_unbox = TRUE, pretty = TRUE, digits = NA)
+  out <- tempfile("sem-"); s <- suppressWarnings(system2("python3", c("framework/semantic/check.py", "package",
+    file.path(r$run_dir, "input", "spec.yaml"), r$run_dir, paste0("--out=", out)), stdout = TRUE, stderr = TRUE))
+  res <- jsonlite::fromJSON(file.path(out, "package.json"), simplifyVector = FALSE)
+  chk <- Filter(function(c) c$id == "stage_outputs_verified", res$checks)[[1]]
+  list(ok = (attr(s, "status") %||% 0L) == 1 && !isTRUE(res$passed) && chk$focus_nodes == 0 && !isTRUE(chk$passed),
+       detail = sprintf("stage_outputs_verified: %d focus nodes, passed %s", chk$focus_nodes, chk$passed))
+})
+probe("semantic_result_changed_at_checkpoint", stage = "harness", finding = "S", "a semantic result edited after the checkpoint invalidates the review", function() {
+  r <- run_harness(REAL_SPEC)
+  p <- file.path(r$run_dir, "semantic", "protocol.json"); Sys.chmod(p, "0644"); cat(" ", file = p, append = TRUE)
+  s <- run_r("run_pipeline.R", c("--resume", r$run_dir))
+  list(ok = r$code == 2 && s$code == 3, detail = sprintf("run exit %d, resume exit %d", r$code, s$code))
+})
+probe("semantic_verify_script", stage = "package", finding = "S", "semantic/verify.sh in the crate reproduces every semantic result", function() {
+  r <- run_harness(EVAL_SPEC, "--eval")
+  v <- if (r$code == 0) suppressWarnings(system2("sh", file.path(r$run_dir, "06_package", "crate", "semantic", "verify.sh"), stdout = TRUE, stderr = TRUE)) else "run failed"
+  list(ok = r$code == 0 && (attr(v, "status") %||% 0L) == 0 && any(v == "OK    protocol"),
+       detail = sprintf("exit %d; %s", r$code, paste(v, collapse = " ")))
+})
+probe("formal_package_semantic_result_failed", stage = "package", finding = "S", "Z3 rejects a crate whose shipped semantic result did not pass (validator neutralised)", function() {
+  fake_validator("package")
+  inject(stage_script("package"), c('p <- file.path(crate, "semantic", "protocol.json"); j <- jsonlite::fromJSON(p, simplifyVector = FALSE)',
+    'j$passed <- FALSE; jsonlite::write_json(j, p, auto_unbox = TRUE, pretty = TRUE)'))
+  expect_formal_fail(run_harness(EVAL_SPEC, "--eval"), "package", "upstream_semantic_passed")
+})

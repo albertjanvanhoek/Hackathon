@@ -20,6 +20,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y z3 && z3 --version
       - name: Install R packages
         run: Rscript -e 'install.packages(c("yaml", "jsonlite", "ggplot2"))'
+      - name: Install the semantic layer (OWL 2 RL + SHACL)
+        run: pip install rdflib pyshacl owlrl pyyaml
       - name: Skill standard and formal theories
         run: Rscript framework/lint_skills.R
       - name: Requirements traceability (Z3)

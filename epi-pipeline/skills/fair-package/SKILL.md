@@ -68,13 +68,39 @@ Independent of `run.R`; recomputes from the crate and the run folder:
 - `tables_fully_described`: every table column has a dictionary entry; every table lists its variables.
 - `required_metadata_present`: RO-Crate 1.2, Process Run Crate profile, name, description, date, licence, creator, keywords, research question.
 - `upstream_formal_passed`: formal sets spec … report are included and passed.
+- `upstream_semantic_passed`: the semantic set `protocol` is included (knowledge graph, SHACL report, result) and passed.
 - `row_level_policy_respected`: row-level files included iff allowed, otherwise withheld entities.
 - `provenance_covers_stages`: a complete CreateAction for every stage.
+
+Semantic checks (v0.3): `framework/semantic/check.py package`, after Z3, on the published crate read as RDF
+(local RO-Crate 1.2 context), merged with the knowledge graph of the crate's `00_protocol/` and the
+instrument typing from `contracts.yaml`, closed under OWL 2 RL (`epi.ttl` reads the crate as PROV-O and
+classifies every action by its instrument). Shapes: `shapes/protocol.ttl` and `shapes/package.ttl`;
+results in `semantic/package.*` (run folder). The protocol-level checks `graph_consistent`,
+`question_peco_complete`, `peco_element_defined`, `peco_bound_to_dictionary`, `effect_measure_specified`,
+`variable_defined`, `categorical_has_code_list` and `table_has_variables` are repeated on the published
+copy, plus:
+- `root_dataset_fair`: name, description, ISO date, licence IRI, named creators (ORCID recommended: warning), keywords, profile, research question.
+- `data_entity_integrity`: every file has a well-formed sha256, a byte size, a media type and a description.
+- `table_columns_defined`: every column in a table's variableMeasured is defined in the dictionary.
+- `dictionary_tables_published`: every dictionary variable of a published table is in its variableMeasured.
+- `peco_variables_published`: every PECO variable is in a published table or a described withheld one.
+- `provenance_covers_stages`: every stage before `package` has a complete stage run (classified by OWL).
+- `stage_outputs_verified`: every stage output was taken by a validation and a Z3 verification (and a semantic check where required).
+- `lineage_reaches_inputs`: every report output depends (transitive `epi:dependsOn`) on the spec, the raw linelist and question.json.
+- `checkpoints_approved`: outputs of checkpoint stages of an analysis run have a human review (vacuous in evaluation runs, by annotation).
 
 ## Failure probes
 - `package_tampered_file`: a crate file changed after its checksum was recorded; must fail.
 - `package_undescribed_file`: an extra file in the crate without an entity; must fail.
 - `package_row_level_leak`: row-level data copied while the spec says `reference_only`; must fail.
+- `semantic_package_undefined_column`: a table measures an undefined column (validator neutralised); the semantic step must fail.
+- `semantic_package_lineage_broken`: the provenance no longer reaches the spec (validator neutralised); the semantic step must fail.
+- `semantic_package_validation_missing`: a stage's validation dropped from the provenance; the semantic step must fail.
+- `semantic_package_action_two_kinds`: an action that is both a stage run and a Z3 verification; OWL inconsistency must fail the step.
+- `semantic_vacuous_shape_fails`: a shape with no focus nodes fails.
+- `semantic_verify_script`: `semantic/verify.sh` in the crate reproduces the semantic results.
+- `formal_package_semantic_result_failed`: Z3 rejects a crate whose shipped semantic result did not pass.
 
 ## Decisions
 - Agent may: fill in `fair:` (title, description, keywords) from the request; propose a licence.

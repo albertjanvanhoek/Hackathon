@@ -1,10 +1,14 @@
-# Requirements (v0.2)
+# Requirements (v0.3)
 
 Generated from `requirements.yaml` by `Rscript framework/check_requirements.R --render`. Do not edit by hand.
 
 ## The request (26 Nov 2026)
 
 > Within this pipeline I would like to work with a formal research question (PECO) which is as well defined as possible. And I would like to work with Z3 formalisation from start to finish. So please first think about an architecture to integrate Z3 formalisation, from start to finish, and then implement it. On top make the pipeline FAIR by design - this means that the output has an RO-Crate style output. Thus the dataset, the data dictionary, the research materials, the meta data, and on top the Z3 formalisation. Adapt everything that is required. (Formalise this full request so nothing will be forgotten.)
+
+## The request (30 Nov 2026)
+
+> Exactly - the combined idea would be a strength. At the moment I tried to implement a Z3-step (as an easier to use version compared to LEAN). Please inspect and try to include the other checks too - OWL/SHACL?
 
 Traceability proved with Z3 (`framework/formal/theory/requirements.smt2`): every part of the request is covered; every requirement is implemented and verified.
 
@@ -59,4 +63,17 @@ Traceability proved with Z3 (`framework/formal/theory/requirements.smt2`): every
 | id | requirement | implemented by | verified by |
 |---|---|---|---|
 | R1 | The request is formalised as numbered requirements with implementation and verification, and coverage is proved mechanically with Z3. | `requirements.yaml`<br>`framework/check_requirements.R`<br>`framework/formal/theory/requirements.smt2`<br>`docs/REQUIREMENTS.md` | `obligation:requirements/every_request_part_covered`<br>`obligation:requirements/every_requirement_implemented`<br>`obligation:requirements/every_requirement_verified`<br>`probe:requirements_trace_detects_gap` |
+
+## Semantic layer: OWL + SHACL (v0.3)
+
+| id | requirement | implemented by | verified by |
+|---|---|---|---|
+| S1 | An OWL 2 RL ontology defines the PECO question, the data dictionary (variables, tables, roles as SKOS) and the provenance, reusing schema.org, PROV-O and SKOS instead of new terms; it reads RO-Crate actions as PROV-O activities and classifies them by instrument. | `framework/semantic/ontology/epi.ttl` | `semantic:protocol/graph_consistent`<br>`semantic:package/provenance_covers_stages`<br>`probe:semantic_package_action_two_kinds` |
+| S2 | The knowledge graph of a run is built by the protected framework from upstream sources (question, dictionary, crate metadata, contracts), never by a stage, and its IRIs are the crate's, so description and definition of a thing are one node. | `framework/semantic/kg.py`<br>`framework/semantic/context/ro-crate-1.2-subset.jsonld` | `semantic:package/table_columns_defined`<br>`semantic:package/dictionary_tables_published`<br>`probe:semantic_package_undefined_column` |
+| S3 | Before any data are processed, SHACL shapes check that the locked question is complete and every PECO element is bound to a defined variable, and that every variable has a type, a role from the role scheme and, if categorical, a code list. | `framework/semantic/shapes/protocol.ttl`<br>`contracts.yaml`<br>`run_pipeline.R` | `semantic:protocol/question_peco_complete`<br>`semantic:protocol/peco_bound_to_dictionary`<br>`semantic:protocol/variable_defined`<br>`semantic:protocol/categorical_has_code_list`<br>`probe:semantic_protocol_outcome_unbound`<br>`probe:semantic_protocol_variable_without_role` |
+| S4 | On the published crate, SHACL shapes check FAIR metadata, file integrity, that every stage output was validated and verified, and that the results trace back (transitively) to the spec, the raw data and the question. | `framework/semantic/shapes/package.ttl`<br>`skills/fair-package/scripts/run.R` | `semantic:package/root_dataset_fair`<br>`semantic:package/stage_outputs_verified`<br>`semantic:package/lineage_reaches_inputs`<br>`probe:semantic_package_lineage_broken`<br>`probe:semantic_package_validation_missing` |
+| S5 | No semantic check holds vacuously - an inconsistent OWL closure fails, and a shape without focus nodes fails unless annotated with the reason. | `framework/semantic/check.py` | `semantic:package/graph_consistent`<br>`probe:semantic_vacuous_shape_fails`<br>`probe:semantic_package_action_two_kinds` |
+| S6 | Semantic results are bound like Z3 results (nonce, integrity, checkpoint and approval hashes), and Z3 in turn proves that the crate carries the passed semantic results - the two layers check each other. | `framework/lib.R`<br>`run_pipeline.R`<br>`framework/formal/theory/package.smt2`<br>`framework/formal/facts.R` | `probe:semantic_result_changed_at_checkpoint`<br>`obligation:package/upstream_semantic_passed`<br>`probe:formal_package_semantic_result_failed` |
+| S7 | The crate ships the ontology, the shapes, the knowledge graphs, the SHACL reports and a script that reproduces them, and describes the semantic checks in its provenance. | `skills/fair-package/scripts/run.R` | `probe:semantic_verify_script`<br>`obligation:package/required_contents_present`<br>`semantic:package/stage_outputs_verified` |
+| S8 | Contracts, lint, skills, CI and documentation cover the semantic layer, including its limits. | `contracts.yaml`<br>`framework/lint_skills.R`<br>`skills/epi-protocol/SKILL.md`<br>`skills/fair-package/SKILL.md`<br>`../.github/workflows/epi-pipeline.yml`<br>`docs/ARCHITECTURE.md`<br>`README.md` | `script:framework/lint_skills.R`<br>`script:docs/ARCHITECTURE.md` |
 

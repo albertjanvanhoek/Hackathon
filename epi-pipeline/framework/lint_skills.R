@@ -18,6 +18,15 @@ section_text <- function(md, title) {
   md[(i + 1):(if (is.na(j)) length(md) else j - 1)]
 }
 
+# node shapes with a target in a SHACL Turtle file (helper shapes without a target are not checks)
+targeted_shapes <- function(path) {
+  ln <- readLines(path, warn = FALSE)
+  starts <- grep("^epish:[A-Za-z0-9_]+ a sh:NodeShape", ln)
+  ids <- sub("^epish:([A-Za-z0-9_]+) .*$", "\\1", ln[starts])
+  ends <- c(starts[-1] - 1, length(ln))
+  ids[vapply(seq_along(starts), function(i) any(grepl("sh:target", ln[starts[i]:ends[i]])), TRUE)]
+}
+
 for (st in contracts$stages) {
   sk <- basename(st$skill)
   files <- file.path(st$skill, c("SKILL.md", "scripts/run.R", "scripts/validate.R"))
@@ -57,6 +66,22 @@ for (st in contracts$stages) {
     if (length(extra)) add(sk, paste("obligations in the theory but not required by the contract:", paste(extra, collapse = ", ")))
   }
 
+  # semantic checks (v0.3): listed in the contract, defined (as targeted node shapes) in the set's
+  # shapes files, documented in SKILL.md; graph_consistent first; no targeted shape left unrequired
+  if (length(st$semantic)) {
+    sem <- unlist(st$semantic)
+    files <- file.path("framework", "semantic", "shapes", unique(c("protocol.ttl", paste0(st$name, ".ttl"))))
+    if (!all(file.exists(files))) add(sk, paste("missing shapes file:", paste(files[!file.exists(files)], collapse = ", "))) else {
+      targeted <- unlist(lapply(files, targeted_shapes))
+      if (!identical(sem[1], "graph_consistent")) add(sk, "first semantic check must be graph_consistent (consistency guard)")
+      for (id in setdiff(sem, "graph_consistent")) if (!id %in% targeted) add(sk, sprintf("semantic check '%s' is not a targeted node shape in %s", id, paste(basename(files), collapse = " + ")))
+      extra <- setdiff(targeted, sem)
+      if (length(extra)) add(sk, paste("targeted shapes not required by the contract:", paste(extra, collapse = ", ")))
+      fsec <- paste(section_text(md, "Formal obligations"), collapse = " ")
+      for (id in sem) if (!grepl(paste0("`", id, "`"), fsec, fixed = TRUE)) add(sk, sprintf("Formal obligations section does not document semantic check `%s`", id))
+    }
+  }
+
   listed <- sub("^- `([A-Za-z0-9_]+)`.*", "\\1", grep("^- `", section_text(md, "Failure probes"), value = TRUE))
   if (!length(listed)) add(sk, "no failure probes listed")
   unknown <- setdiff(listed, probe_ids)
@@ -74,4 +99,4 @@ for (set in c("spec", "requirements")) {
 }
 
 if (length(problems)) { cat("SKILL LINT FAILED\n", paste0(" - ", problems, "\n"), sep = ""); quit(save = "no", status = 1) }
-cat(sprintf("Skill lint passed: %d stage skills meet the standard; formal theories well formed.\n", length(contracts$stages)))
+cat(sprintf("Skill lint passed: %d stage skills meet the standard; formal theories and semantic shapes well formed.\n", length(contracts$stages)))

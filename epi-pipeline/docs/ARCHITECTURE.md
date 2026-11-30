@@ -1,4 +1,4 @@
-# Architecture v0.2: a formal question, Z3 from start to finish, FAIR by design
+# Architecture v0.3: a formal question, Z3 from start to finish, FAIR by design, and OWL/SHACL beside Z3
 
 *Written before the implementation (26 Nov 2026) and updated where the implementation refined it.*
 
@@ -145,3 +145,80 @@ crate cannot contain the checksums of its own verification.
 | `skills/epi-pipeline` | orchestrator covers drafting the PECO and the `fair:` block, the protocol checkpoint and the crate |
 | `tests/`, `evals/` | probes for every new guarantee; eval specs carry the new blocks |
 | guardrails, tool policy, CI | `dictionary.yaml`, `requirements.yaml` protected; CI installs Z3 and runs the requirements proof |
+| v0.3: `contracts.yaml`, `run_pipeline.R`, `framework/lib.R` | `semantic:` check ids per stage; semantic step after Z3; semantic results in `formal_digest()` (records, integrity, checkpoints, approvals) |
+| v0.3: `skills/fair-package`, `theory/package.smt2`, `facts.R` | crate carries `semantic/`; one `CreateAction` per semantic check; Z3 obligation `upstream_semantic_passed` |
+| v0.3: `lint_skills.R`, `requirements.yaml`, probes, CI | semantic ids must be targeted shapes and documented; requirements S1–S8 with `semantic:` references; 10 probes; CI installs rdflib, pySHACL, owlrl |
+
+## 6. v0.3: the semantic layer (OWL + SHACL) beside Z3
+
+*Added 30 Nov 2026.* Z3 checks the **values**: arithmetic and logic over facts extracted from a
+run. It cannot say what the published metadata *means*, or whether it is connected the way a
+reader of the crate will assume. The semantic layer does that, in shared vocabularies, following
+the ladder *taxonomy → ontology → knowledge graph → guardrails*:
+
+| Rung | Here |
+|---|---|
+| taxonomy | `dictionary.yaml`: variables, value types, roles (unchanged) |
+| ontology | `framework/semantic/ontology/epi.ttl` (OWL 2 RL): PECO classes (pairwise disjoint), variables and tables, roles as a SKOS scheme, and the alignment that reads RO-Crate (schema.org) as PROV-O |
+| knowledge graph | `framework/semantic/kg.py`: the question, the dictionary, the crate metadata and the instrument typing from `contracts.yaml`, built by protected code from upstream sources |
+| guardrails | `framework/semantic/shapes/{protocol,package}.ttl` (SHACL) |
+
+**Pick and roll.** New terms only where no existing vocabulary has one: schema.org (what RO-Crate
+already uses), PROV-O (`prov:used`, `prov:generated`, `prov:wasGeneratedBy`), SKOS (roles, code
+lists), Dublin Core. The `epi:` namespace (`https://albertjanvanhoek.github.io/hackathon/epi#`) is a
+placeholder until it is published.
+
+**One node per thing.** The knowledge graph mints the IRIs the crate already uses (`#peco/outcome`,
+`#var/<file>/<column>`), so the crate's description and the protocol's definition of a variable meet
+on one node. A column the crate measures but the dictionary does not define is then visible as a
+node without a definition.
+
+**What reasoning adds** (`check.py`: OWL 2 RL closure with `owlrl`, then SHACL with no further inference):
+
+- `schema:object ⊑ prov:used`, `schema:result ⊑ prov:generated`, `prov:generated ≡ prov:wasGeneratedBy⁻`:
+  the crate's actions become PROV-O activities.
+- `epi:StageRun`, `epi:Validation`, `epi:FormalVerification`, `epi:SemanticCheck` are **defined** by
+  their instrument (OWL equivalence with a `someValuesFrom` restriction) and declared disjoint: the
+  reasoner classifies every action; an action that would be two kinds is an inconsistency.
+- `epi:dependsOn` is transitive with the property chain `prov:wasGeneratedBy ∘ prov:used`: lineage
+  from the report back to the spec, the raw linelist and the question, without listing the path.
+- `schema:variableMeasured ⊑ epi:hasVariable`, `epi:hasVariable ≡ epi:inTable⁻`, domain `epi:DataTable`.
+- No `rdfs:range` on a property whose target a shape checks: a range would make the reasoner infer
+  the very type the shape should find, and the check would hold vacuously.
+
+**Vacuity guards** (the counterparts of Z3's `facts_consistent`): every set starts with
+`graph_consistent` (no member of `owl:Nothing`, no node in two disjoint classes), and a targeted
+shape with **no focus nodes fails** unless it carries `epi:vacuousAllowed` with the reason (only
+`checkpoints_approved`, which has nothing to check in evaluation runs).
+
+**Sets and checks** (`contracts.yaml → semantic:`, run by the harness after Z3):
+
+| Set | Data graph | Checks |
+|---|---|---|
+| `protocol` (before any data) | `00_protocol/question.json` + `data_dictionary.json` | consistency; exactly one of each PECO element; each has a description and an operational definition and is bound to a defined variable; one confidence level in (0,1); every variable typed, with a role from the scheme, a missing coding and one table; categorical variables have a non-empty SKOS code list; every table has variables |
+| `package` (the published crate) | `ro-crate-metadata.json` (local context subset, offline) + the crate's `00_protocol/` + contract typing | the protocol checks again on the published copy; FAIR metadata of the root dataset (licence IRI, creators, ISO date, profile, research question; ORCID as a warning); integrity fields of every file; table columns ⇄ dictionary in both directions; PECO variables published or described as withheld; a completed stage run per stage; every stage output validated and Z3-verified (and semantically checked where required); report outputs depend on spec, raw data and question; checkpoint outputs reviewed by a person |
+
+**How the two layers check each other.**
+
+- The semantic results are written to `semantic/<set>.{kg.nt,report.ttl,json}` with a nonce, and
+  `formal_digest()` includes them, so stage records, integrity checks, checkpoints and approvals bind
+  them exactly like `formal/<set>.*`.
+- Z3's `package` set proves `upstream_semantic_passed`: the crate carries the `protocol` semantic
+  results and they passed. SHACL's `stage_outputs_verified` checks the opposite direction: every stage
+  output was taken by a Z3 verification.
+- Division of labour: values, arithmetic, decision rules, counts against predicates → Z3; meaning,
+  structure, links, vocabulary and lineage of the published metadata → OWL/SHACL. Where both look at
+  the same thing (e.g. dictionary coverage), they read it from different sources (Z3: CSV headers and
+  `data_dictionary.json`; SHACL: the crate's `variableMeasured` graph).
+
+**In the crate**: `semantic/ontology/`, `semantic/shapes/`, `semantic/context/`, the `protocol` set's
+knowledge graph, SHACL report and result, `semantic/verify.sh` (re-runs `check.py` from
+`materials/` on the crate's own files and compares the knowledge graph byte for byte and the
+per-check results), and one `CreateAction` per semantic check with instrument `#pyshacl`.
+
+**Limits.** The shapes check the metadata graph, not the data rows (Z3 does the rows). The local
+JSON-LD context covers the terms the package skill writes; an unknown term still maps to schema.org
+through `@vocab`. OWL 2 RL is a rule profile: it derives what follows from the axioms but does not
+reason about what is missing (open world) — closed-world requirements are SHACL's job. The lineage
+shape finds the spec, raw data and question by path suffix. External ontologies are aligned by
+axioms in `epi.ttl`, not imported.

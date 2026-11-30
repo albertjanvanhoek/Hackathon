@@ -68,10 +68,24 @@ Re-derives from the spec, `contracts.yaml` and `dictionary.yaml`:
 - `peco_variables_in_dictionary`: every PECO variable is defined.
 - `dictionary_domains_match_spec`: categorical domains non-empty; district and sex domains equal the spec's.
 
+Semantic checks (v0.3): `framework/semantic/check.py protocol`, after Z3. The question and the dictionary
+become a knowledge graph in the epi ontology (`framework/semantic/ontology/epi.ttl`), closed under OWL 2 RL
+and checked with the SHACL shapes in `framework/semantic/shapes/protocol.ttl`; results in `semantic/protocol.*`:
+- `graph_consistent`: consistency guard — no node in two disjoint classes (e.g. two kinds of PECO element).
+- `question_peco_complete`: exactly one population, exposure, comparator, outcome, effect measure, time frame.
+- `peco_element_defined`: every PECO element has a description and an operational definition.
+- `peco_bound_to_dictionary`: every PECO element is bound to at least one variable the dictionary defines.
+- `effect_measure_specified`: one confidence level in (0, 1).
+- `variable_defined`: name, description, value type, a role from the `epi:Roles` scheme, missing coding, one table.
+- `categorical_has_code_list`: every categorical variable has a non-empty SKOS code list.
+- `table_has_variables`: every dictionary table has variables.
+
 ## Failure probes
 - `protocol_population_mismatch`: question.json widened to all districts while the spec restricts them; must fail.
 - `protocol_dictionary_missing_column`: a contract column removed from the dictionary; must fail.
 - `spec_population_unknown_district`: a population district not in the reference list; the harness must reject the spec.
+- `semantic_protocol_outcome_unbound`: the outcome bound to no variable (validator neutralised); the semantic step must fail.
+- `semantic_protocol_variable_without_role`: a dictionary variable without a role (validator neutralised); the semantic step must fail.
 
 ## Decisions
 - Agent may: draft the `question:` block in the spec (text, descriptions, restrictions) from the request.

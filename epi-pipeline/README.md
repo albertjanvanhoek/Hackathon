@@ -1,10 +1,14 @@
-# epi-pipeline v0.2 — a framework for agent-run outbreak analysis
+# epi-pipeline v0.3 — a framework for agent-run outbreak analysis
 
 An end-to-end pipeline from a raw linelist to a report and a FAIR package, built from SKILL.md
 files with deterministic R scripts, driven by a harness that decides — independently of the
 stages — whether a run is valid. v0.1 rebuilt the framework after an adversarial review
 (24 Nov 2026). **v0.2** (26 Nov 2026) adds a formal research question (PECO), Z3 proof
 obligations from the spec to the published package, and an RO-Crate as the output of every run.
+**v0.3** (30 Nov 2026) adds a semantic layer beside Z3: an OWL 2 RL ontology that reuses schema.org,
+PROV-O and SKOS, a knowledge graph of every run, and SHACL shapes on the locked question and on the
+published crate. Z3 checks the values; OWL/SHACL check the meaning and links of the metadata; each
+layer verifies the other's results (see [§6 of the architecture](docs/ARCHITECTURE.md)).
 Design: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The request, formalised and traced:
 [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md).
 
@@ -31,25 +35,28 @@ spec ─► preflight ─► protocol ─► clean ─► analyse ─► model �
 | **Contracts and dictionary** | `contracts.yaml`, `dictionary.yaml` | outputs with columns, required check ids, required Z3 obligation ids, spec schema; a definition for every column — enforced by the harness and proved by Z3. |
 | **Formal question** | spec `question:`, `skills/epi-protocol` | PECO with plain-language, operational and SMT-LIB layers, fixed before data processing and approved by a human. |
 | **Z3 layer** | `framework/formal/` | SMT-LIB 2.6 obligations for every step, independent fact extraction, vacuity guard, self-contained re-runnable instances. |
+| **Semantic layer** (v0.3) | `framework/semantic/` | OWL 2 RL ontology (`epi.ttl`), knowledge graph built from upstream sources (`kg.py`), SHACL shapes on the question (`protocol`) and the crate (`package`), consistency and non-vacuity guards; results bound like Z3's, and checked by Z3. |
 | **Harness** | `run_pipeline.R`, `framework/lib.R` | spec preflight (schema + Z3); read-only input snapshot; a stage passes only with exit 0 **and** a fresh passing `validation.json` **and** a fresh `formal/<stage>.json` with every obligation discharged; integrity of inputs, code, validated outputs and formal results after every stage; unique run ids; manifest. |
 | **Approvals** | `framework/approve.R` | human-only (terminal confirmation); bound to hashes of inputs, spec, code, reviewed outputs and their Z3 results; `--resume` refuses on any mismatch. `--eval` is refused for real specs. |
 | **FAIR package** | `skills/fair-package` | RO-Crate 1.2 with dataset, data dictionary, research materials, provenance metadata and the Z3 formalisation; validated and formally verified like any stage. |
 
 Plus the tool-use policy (`framework/TOOL_POLICY.md`, `framework/guardrails/`). Measurement:
 `evals/` (scored synthetic cases, an accepted baseline that never moves by itself, multi-seed
-calibration), `tests/` (51 adversarial probes) and `framework/check_requirements.R`.
+calibration), `tests/` (61 adversarial probes) and `framework/check_requirements.R`.
 
 ## Quick start
 
 R ≥ 4.1 with `yaml`, `jsonlite`, `ggplot2`; **Z3** on the PATH (`apt install z3`, `brew install z3`
-or `pip install z3-solver`; tested with 4.8.12); Python 3 for the hook; `sha256sum` or `shasum`;
+or `pip install z3-solver`; tested with 4.8.12); Python 3 with `rdflib`, `pyshacl`, `owlrl`, `pyyaml`
+for the semantic layer and the hook (`pip install rdflib pyshacl owlrl pyyaml`; tested with rdflib 7.6,
+pySHACL 0.40); `sha256sum` or `shasum`;
 pandoc optional (HTML report).
 
 ```bash
 cd epi-pipeline
 Rscript framework/lint_skills.R                       # skills and formal theories meet the standard
 Rscript framework/check_requirements.R                # Z3: every requirement implemented and verified
-Rscript tests/run_adversarial.R                       # 51 probes, ~6 min
+Rscript tests/run_adversarial.R                       # 61 probes
 Rscript evals/score.R                                 # scoreboard vs accepted baseline
 Rscript evals/calibration.R                           # bias / coverage over 200 seeds per scenario
 
@@ -59,9 +66,10 @@ Rscript framework/approve.R outputs/<run_id> protocol --by "Your Name"
 Rscript run_pipeline.R --resume outputs/<run_id>      # pauses after 'clean'; approve, resume; pauses after 'model'; approve, resume
 # result: outputs/<run_id>/05_report/report.md and the RO-Crate outputs/<run_id>/06_package/crate/
 sh outputs/<run_id>/06_package/crate/formal/verify.sh # anyone can re-check the Z3 results from the crate
+sh outputs/<run_id>/06_package/crate/semantic/verify.sh   # ... and the OWL/SHACL results
 ```
 
-Exit codes: 0 completed · 1 failed (stage, validator or Z3) · 2 paused · 3 integrity failure · 4 invalid spec (schema or Z3 preflight).
+Exit codes: 0 completed · 1 failed (stage, validator, Z3 or SHACL) · 2 paused · 3 integrity failure · 4 invalid spec (schema or Z3 preflight).
 
 ## The formal research question (PECO)
 
@@ -93,9 +101,26 @@ opens with the vacuity guard `facts_consistent`.
 | model | 9 | interval ordering; doubling/halving vs sign; log 2/abs(r) at the matching bounds; R on the side of 1; window as specified |
 | visualise | 4 | plotted = weekly incidence; incomplete weeks marked exactly |
 | report | 5 | verdict entailed by the evidence; every claim licensed; outbreak claim not entailed |
-| package | 9 | every file described and checksummed; every column in the dictionary; formal results included and passed; row-level policy; provenance per stage |
+| package | 10 | every file described and checksummed; every column in the dictionary; formal and semantic results included and passed; row-level policy; provenance per stage |
 
 Each `formal_*` probe neutralises the stage validator and shows that Z3 alone rejects the error.
+
+## OWL + SHACL beside Z3 (v0.3)
+
+After Z3, the harness runs `framework/semantic/check.py` for stages whose contract lists `semantic:`
+checks. It builds the run's knowledge graph, closes it under OWL 2 RL with `epi.ttl`, and validates it
+with SHACL. Results: `semantic/<set>.{kg.nt,report.ttl,json}`.
+
+| Set | Checks | Examples |
+|---|---|---|
+| protocol (before any data) | 8 | exactly one of each PECO element; every element bound to a defined variable; roles from a SKOS scheme; code lists for categorical variables |
+| package (the crate) | 17 | FAIR root metadata (ORCID as a warning); every published column defined; every stage output validated *and* Z3-verified; results trace back (transitively) to spec, raw data and question; checkpoint outputs reviewed by a person |
+
+What only this layer sees: the meaning of the crate as a graph. For example, an action classified as two
+kinds at once (OWL disjointness), or lineage broken although every action is "complete" (Z3 counts
+fields; SHACL follows the links). Each `semantic_*` probe breaks one such thing with the validator
+neutralised and Z3 passing. `formal_package_semantic_result_failed` shows the reverse: Z3 rejects a
+crate whose shipped SHACL result did not pass.
 
 ## FAIR by design: the RO-Crate
 
@@ -160,7 +185,11 @@ through the new harness and now gives `uncertain_observation`.
   environment could not reach. The Process Run Crate profile was not validated externally here;
   CI runs both validators (informational).
 - The package step's own Z3 result stays in the run folder (`formal/package.*`): a crate cannot
-  contain the checksums of its own verification.
+  contain the checksums of its own verification. The same holds for `semantic/package.*`.
+- The semantic layer checks the metadata graph, not data rows; it reads the crate with a local
+  subset of the RO-Crate 1.2 context (unknown terms fall back to schema.org); OWL 2 RL derives what
+  follows but does not detect what is missing (that is SHACL's job); the lineage shape finds the
+  spec, raw data and question by path suffix; the `epi:` namespace is not yet published.
 - The `analyse` instance grows with the number of distinct record patterns (district, sex, age,
   onset day, report week). Tested once with 13,125 raw rows (9,501 patterns): Z3 took 4 s for
   that step. Not tested on large surveillance datasets.
@@ -180,10 +209,11 @@ through the new harness and now gives `uncertain_observation`.
 |---|---|
 | `contracts.yaml` | stage contracts (checks and Z3 obligations) and spec schema |
 | `dictionary.yaml` | variable definitions for every contract table |
-| `requirements.yaml` | the v0.2 request as traced requirements (rendered in `docs/REQUIREMENTS.md`) |
+| `requirements.yaml` | the v0.2 and v0.3 requests as traced requirements (rendered in `docs/REQUIREMENTS.md`) |
 | `run_pipeline.R` | harness |
 | `framework/` | lib, validator helper, approve, lint, requirements check, skill standard and template, tool policy, guardrails |
 | `framework/formal/` | Z3 layer: `smt.R`, `facts.R`, `prove.R`, `theory/*.smt2` |
+| `framework/semantic/` | OWL/SHACL layer: `ontology/epi.ttl`, `shapes/*.ttl`, `context/`, `kg.py`, `check.py` |
 | `skills/epi-pipeline/` | orchestrator skill for agents |
 | `skills/epi-{protocol,clean,analyse,model,visualise,report}/`, `skills/fair-package/` | `SKILL.md`, `scripts/run.R`, `scripts/validate.R` |
 | `docs/` | architecture and requirements |

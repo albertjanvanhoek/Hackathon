@@ -1,0 +1,95 @@
+@prefix epish:  <https://albertjanvanhoek.github.io/hackathon/epi/shapes#> .
+@prefix epi:    <https://albertjanvanhoek.github.io/hackathon/epi#> .
+@prefix schema: <http://schema.org/> .
+@prefix skos:   <http://www.w3.org/2004/02/skos/core#> .
+@prefix sh:     <http://www.w3.org/ns/shacl#> .
+@prefix rdfs:   <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:    <http://www.w3.org/2001/XMLSchema#> .
+@prefix owl:    <http://www.w3.org/2002/07/owl#> .
+
+# protocol.ttl: SHACL shapes for the semantic set 'protocol' (and reused by 'package').
+# Data graph: the knowledge graph of 00_protocol/ (question + data dictionary), closed under
+# OWL 2 RL with framework/semantic/ontology/epi.ttl. framework/semantic/check.py reports one
+# result per *targeted* node shape (its local name is the id listed in contracts.yaml) and fails
+# a shape that has no focus nodes (vacuity guard), unless it is annotated epi:vacuousAllowed.
+
+epish:question_peco_complete a sh:NodeShape ;
+    sh:targetClass epi:ResearchQuestion ;
+    sh:description "The research question has a text and exactly one population, exposure, comparator, outcome, effect measure and time frame." ;
+    sh:property [ sh:path schema:text ; sh:minCount 1 ; sh:nodeKind sh:Literal ; sh:minLength 1 ;
+                  sh:message "research question has no text" ] ;
+    sh:property [ sh:path schema:hasPart ; sh:qualifiedValueShape [ sh:class epi:Population ] ;
+                  sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1 ; sh:message "not exactly one population" ] ;
+    sh:property [ sh:path schema:hasPart ; sh:qualifiedValueShape [ sh:class epi:Exposure ] ;
+                  sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1 ; sh:message "not exactly one exposure" ] ;
+    sh:property [ sh:path schema:hasPart ; sh:qualifiedValueShape [ sh:class epi:Comparator ] ;
+                  sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1 ; sh:message "not exactly one comparator" ] ;
+    sh:property [ sh:path schema:hasPart ; sh:qualifiedValueShape [ sh:class epi:Outcome ] ;
+                  sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1 ; sh:message "not exactly one outcome" ] ;
+    sh:property [ sh:path schema:hasPart ; sh:qualifiedValueShape [ sh:class epi:EffectMeasure ] ;
+                  sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1 ; sh:message "not exactly one effect measure" ] ;
+    sh:property [ sh:path schema:hasPart ; sh:qualifiedValueShape [ sh:class epi:TimeFrame ] ;
+                  sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1 ; sh:message "not exactly one time frame" ] .
+
+epish:peco_element_defined a sh:NodeShape ;
+    sh:targetClass epi:PecoElement ;
+    sh:description "Every PECO element has a plain-language description and an operational definition." ;
+    sh:property [ sh:path schema:description ; sh:minCount 1 ; sh:minLength 1 ; sh:message "PECO element without a description" ] ;
+    sh:property [ sh:path schema:value ; sh:minCount 1 ; sh:minLength 1 ; sh:message "PECO element without an operational definition" ] .
+
+# helper (no target): a variable that the data dictionary defines
+epish:DefinedVariable a sh:NodeShape ;
+    sh:class epi:Variable ;
+    sh:property [ sh:path epi:valueType ; sh:minCount 1 ] ;
+    sh:property [ sh:path epi:inTable ; sh:minCount 1 ] .
+
+epish:peco_bound_to_dictionary a sh:NodeShape ;
+    sh:targetClass epi:PecoElement ;
+    sh:description "Every PECO element is operationalised by at least one variable that the data dictionary defines." ;
+    sh:property [ sh:path epi:boundTo ; sh:minCount 1 ; sh:message "PECO element bound to no variable" ] ;
+    sh:property [ sh:path epi:boundTo ; sh:node epish:DefinedVariable ;
+                  sh:message "PECO element bound to a variable the data dictionary does not define" ] .
+
+epish:effect_measure_specified a sh:NodeShape ;
+    sh:targetClass epi:EffectMeasure ;
+    sh:description "The effect measure states exactly one confidence level, strictly between 0 and 1." ;
+    sh:property [ sh:path epi:confidenceLevel ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:decimal ;
+                  sh:minExclusive 0 ; sh:maxExclusive 1 ; sh:message "confidence level missing or outside (0,1)" ] .
+
+epish:variable_defined a sh:NodeShape ;
+    sh:targetClass epi:Variable ;
+    sh:description "Every variable has a name, a description, one value type from the dictionary's list, one role from the epi:Roles scheme, a missing-value coding and exactly one table." ;
+    sh:property [ sh:path schema:name ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path schema:description ; sh:minCount 1 ; sh:minLength 1 ; sh:message "variable without a description" ] ;
+    sh:property [ sh:path epi:valueType ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( "string" "date" "integer" "number" "boolean" "categorical" ) ;
+                  sh:message "value type missing or not one of string/date/integer/number/boolean/categorical" ] ;
+    sh:property [ sh:path epi:role ; sh:minCount 1 ; sh:maxCount 1 ; sh:class skos:Concept ;
+                  sh:node [ sh:property [ sh:path skos:inScheme ; sh:hasValue epi:Roles ] ] ;
+                  sh:message "role missing or not a concept of epi:Roles" ] ;
+    sh:property [ sh:path epi:missingCoding ; sh:minCount 1 ; sh:message "variable without a missing-value coding" ] ;
+    sh:property [ sh:path epi:inTable ; sh:minCount 1 ; sh:maxCount 1 ; sh:class epi:DataTable ;
+                  sh:message "variable not in exactly one table" ] .
+
+epish:categorical_has_code_list a sh:NodeShape ;
+    sh:target [ a sh:SPARQLTarget ;
+                sh:prefixes epish:prefixes ;
+                sh:select "SELECT ?this WHERE { ?this epi:valueType \"categorical\" }" ] ;
+    sh:description "Every categorical variable has exactly one SKOS code list with at least one concept." ;
+    sh:property [ sh:path epi:codeList ; sh:minCount 1 ; sh:maxCount 1 ; sh:class skos:ConceptScheme ;
+                  sh:message "categorical variable without exactly one code list" ] ;
+    sh:property [ sh:path ( epi:codeList [ sh:inversePath skos:inScheme ] ) ; sh:minCount 1 ;
+                  sh:message "code list of a categorical variable is empty" ] .
+
+epish:table_has_variables a sh:NodeShape ;
+    sh:targetClass epi:DataTable ;
+    sh:description "Every table in the data dictionary has at least one variable." ;
+    sh:property [ sh:path epi:hasVariable ; sh:minCount 1 ; sh:message "table without variables" ] .
+
+epish:prefixes a owl:Ontology ;
+    sh:declare [ sh:prefix "epi" ; sh:namespace "https://albertjanvanhoek.github.io/hackathon/epi#"^^xsd:anyURI ] ,
+               [ sh:prefix "schema" ; sh:namespace "http://schema.org/"^^xsd:anyURI ] ,
+               [ sh:prefix "prov" ; sh:namespace "http://www.w3.org/ns/prov#"^^xsd:anyURI ] ,
+               [ sh:prefix "dct" ; sh:namespace "http://purl.org/dc/terms/"^^xsd:anyURI ] ,
+               [ sh:prefix "skos" ; sh:namespace "http://www.w3.org/2004/02/skos/core#"^^xsd:anyURI ] ,
+               [ sh:prefix "wfrun" ; sh:namespace "https://w3id.org/ro/terms/workflow-run#"^^xsd:anyURI ] .

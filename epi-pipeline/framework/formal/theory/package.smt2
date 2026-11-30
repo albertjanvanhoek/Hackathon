@@ -1,7 +1,7 @@
 ;; package.smt2 — obligations for stage 'package' (06_package): the RO-Crate.
 ;; Facts: package_facts(): the files present in 06_package/crate/, the entities in its
 ;; ro-crate-metadata.json, checksums recomputed from the files, the headers of every included
-;; table, the crate's data dictionary and the formal results it carries.
+;; table, the crate's data dictionary and the formal and semantic results it carries.
 ;; The packaging policy (what must be in the crate, what is row level) is defined here.
 
 (define-fun required_file ((p String)) Bool
@@ -19,7 +19,11 @@
       (= p "05_report/results.json") (= p "05_report/report.md") (= p "05_report/validation.json")
       (= p "materials/contracts.yaml") (= p "materials/dictionary.yaml") (= p "materials/run_pipeline.R")
       (= p "formal/verify.sh") (= p "formal/README.md")
-      (= p "formal/theory/core.smt2") (= p "formal/theory/peco.smt2")))
+      (= p "formal/theory/core.smt2") (= p "formal/theory/peco.smt2")
+      (= p "semantic/README.md") (= p "semantic/verify.sh") (= p "semantic/ontology/epi.ttl")
+      (= p "semantic/shapes/protocol.ttl") (= p "semantic/shapes/package.ttl")
+      (= p "semantic/context/ro-crate-1.2-subset.jsonld")
+      (= p "materials/framework/semantic/check.py") (= p "materials/framework/semantic/kg.py")))
 
 ;; row-level files: contain case ids or raw values
 (define-fun row_level_file ((p String)) Bool
@@ -29,6 +33,10 @@
 ;; in the run folder: a crate cannot contain the checksums of its own verification)
 (define-fun required_formal_set ((s String)) Bool
   (or (= s "spec") (= s "protocol") (= s "clean") (= s "analyse") (= s "model") (= s "visualise") (= s "report")))
+
+;; semantic sets (OWL 2 RL + SHACL, framework/semantic/) that must be carried, passed, by the crate.
+;; As for Z3, the package set's own semantic result stays in the run folder.
+(define-fun required_semantic_set ((s String)) Bool (= s "protocol"))
 
 ;; @obligation id=facts_consistent kind=consistency
 ;; @desc The extracted facts are satisfiable (vacuity guard).
@@ -85,6 +93,14 @@
 (push 1)
 (echo "@obligation upstream_formal_passed")
 (assert (not (forall ((s String)) (=> (required_formal_set s) (and (formal_set_included s) (formal_set_passed s))))))
+(check-sat)
+(pop 1)
+
+;; @obligation id=upstream_semantic_passed kind=instance
+;; @desc Every required semantic set is in the crate (knowledge graph, SHACL report, result) and passed: Z3 checks the SHACL verdicts.
+(push 1)
+(echo "@obligation upstream_semantic_passed")
+(assert (not (forall ((s String)) (=> (required_semantic_set s) (and (semantic_set_included s) (semantic_set_passed s))))))
 (check-sat)
 (pop 1)
 

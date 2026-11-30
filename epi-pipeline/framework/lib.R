@@ -95,7 +95,7 @@ code_files <- function() {
   f <- c("run_pipeline.R", "contracts.yaml", "dictionary.yaml",
          list.files("framework", recursive = TRUE, full.names = TRUE),
          list.files("skills", recursive = TRUE, full.names = TRUE))
-  sort(f[file.exists(f) & !grepl("(^|/)tests/fixtures/", f)])
+  sort(f[file.exists(f) & !grepl("(^|/)tests/fixtures/|(^|/)__pycache__/", f)])
 }
 code_hashes <- function() { f <- code_files(); as.list(setNames(md5(f), f)) }
 code_digest <- function(h = code_hashes()) {
@@ -119,10 +119,51 @@ outputs_digest <- function(run_dir, stage) {
   as.list(setNames(md5(file.path(d, rel)), rel))
 }
 
-# formal results of one set (run_dir/formal/<set>.{smt2,out,json})
+# formal results of one set (run_dir/formal/<set>.{smt2,out,json}) and, where the set has one,
+# its semantic results (run_dir/semantic/<set>.{kg.nt,report.ttl,json}). Because stage records,
+# integrity checks, checkpoints and approvals all bind this digest, the OWL/SHACL results are
+# bound exactly like the Z3 results.
+SEMANTIC_FILES <- c(".kg.nt", ".report.ttl", ".json")
 formal_digest <- function(run_dir, set) {
   f <- file.path(run_dir, "formal", paste0(set, c(".smt2", ".out", ".json")))
-  as.list(setNames(ifelse(file.exists(f), md5(f), "missing"), basename(f)))
+  d <- as.list(setNames(ifelse(file.exists(f), md5(f), "missing"), basename(f)))
+  s <- file.path(run_dir, "semantic", paste0(set, SEMANTIC_FILES))
+  if (any(file.exists(s))) d <- c(d, as.list(setNames(ifelse(file.exists(s), md5(s), "missing"), paste0("semantic/", basename(s)))))
+  d
+}
+
+# ---- semantic result check (OWL 2 RL + SHACL, framework/semantic/check.py) ----
+# Same rules as check_formal: exit code, fresh nonce, every required check present and passed,
+# and the consistency guard first.
+check_semantic <- function(run_dir, set, required, nonce, exit_code) {
+  p <- file.path(run_dir, "semantic", paste0(set, ".json"))
+  errs <- character()
+  if (exit_code == 127) return(sprintf("semantic checker could not run (python3 with rdflib, pyshacl, owlrl, pyyaml needed)"))
+  if (exit_code != 0) errs <- c(errs, sprintf("semantic checker exit code %d", exit_code))
+  if (!file.exists(p)) return(c(errs, sprintf("semantic/%s.json missing", set)))
+  v <- tryCatch(fromJSON(p, simplifyVector = FALSE), error = function(e) NULL)
+  if (is.null(v)) return(c(errs, sprintf("semantic/%s.json is not valid JSON", set)))
+  if (!identical(v$set, set)) errs <- c(errs, "semantic result belongs to another set")
+  if (!identical(v$nonce, nonce)) errs <- c(errs, "semantic result is stale (nonce mismatch)")
+  if (length(v$errors)) errs <- c(errs, paste("semantic errors:", paste(unlist(v$errors), collapse = " | ")))
+  ch <- v$checks
+  if (!length(ch)) return(c(errs, "no semantic checks run"))
+  ids <- vapply(ch, function(o) o$id %||% "", "")
+  ok <- vapply(ch, function(o) isTRUE(o$passed), TRUE)
+  if (!isTRUE(v$passed)) errs <- c(errs, "semantic verdict is not passed")
+  if (any(!ok)) errs <- c(errs, paste("shapes not satisfied:", paste(sprintf("%s (%s)", ids[!ok],
+      vapply(ch[!ok], function(o) substr(unlist(o$messages)[1] %||% "", 1, 140), "")), collapse = ", ")))
+  missing <- setdiff(unlist(required), ids)
+  if (length(missing)) errs <- c(errs, paste("required semantic checks absent:", paste(missing, collapse = ", ")))
+  if (!identical(ids[1], "graph_consistent")) errs <- c(errs, "first semantic check must be the consistency guard graph_consistent")
+  errs
+}
+
+python_path <- function() Sys.which("python3")
+semantic_ready <- function() {
+  if (!nzchar(python_path())) return(FALSE)
+  code <- suppressWarnings(system2("python3", c("-c", shQuote("import rdflib, pyshacl, owlrl, yaml")), stdout = FALSE, stderr = FALSE))
+  identical(as.integer(code), 0L)
 }
 
 # ---- formal result check: like validation, exit code alone is never enough ----

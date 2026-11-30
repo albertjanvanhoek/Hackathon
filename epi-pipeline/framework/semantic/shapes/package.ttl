@@ -1,0 +1,117 @@
+@prefix epish:  <https://albertjanvanhoek.github.io/hackathon/epi/shapes#> .
+@prefix epi:    <https://albertjanvanhoek.github.io/hackathon/epi#> .
+@prefix schema: <http://schema.org/> .
+@prefix prov:   <http://www.w3.org/ns/prov#> .
+@prefix dct:    <http://purl.org/dc/terms/> .
+@prefix wfrun:  <https://w3id.org/ro/terms/workflow-run#> .
+@prefix sh:     <http://www.w3.org/ns/shacl#> .
+@prefix xsd:    <http://www.w3.org/2001/XMLSchema#> .
+
+# package.ttl: SHACL shapes for the semantic set 'package' (loaded together with protocol.ttl).
+# Data graph: the published RO-Crate (ro-crate-metadata.json), the knowledge graph of the crate's
+# 00_protocol/ and the instrument typing from contracts.yaml, closed under OWL 2 RL with
+# epi.ttl. Through the ontology the crate is read as PROV-O: schema:object is prov:used,
+# schema:result is prov:generated, and every CreateAction is classified as a stage run, a
+# validation, a formal verification (Z3) or a semantic check by its instrument.
+
+epish:root_dataset_fair a sh:NodeShape ;
+    sh:target [ a sh:SPARQLTarget ; sh:prefixes epish:prefixes ;
+                sh:select "SELECT ?this WHERE { ?d dct:conformsTo <https://w3id.org/ro/crate/1.2> ; schema:about ?this }" ] ;
+    sh:description "The root dataset is findable and reusable: name, description, ISO date, a licence IRI, named creators, keywords, the Process Run Crate profile and the research question it is about." ;
+    sh:property [ sh:path schema:name ; sh:minCount 1 ; sh:minLength 1 ] ;
+    sh:property [ sh:path schema:description ; sh:minCount 1 ; sh:minLength 1 ] ;
+    sh:property [ sh:path schema:datePublished ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9]{4}-[0-9]{2}-[0-9]{2}" ;
+                  sh:message "datePublished missing or not an ISO 8601 date" ] ;
+    sh:property [ sh:path schema:license ; sh:minCount 1 ; sh:nodeKind sh:IRI ; sh:pattern "^https?://" ;
+                  sh:message "licence missing or not an absolute IRI (e.g. an SPDX URL)" ] ;
+    sh:property [ sh:path schema:creator ; sh:minCount 1 ;
+                  sh:node [ sh:class schema:Person ; sh:property [ sh:path schema:name ; sh:minCount 1 ; sh:minLength 1 ] ] ;
+                  sh:message "no creator, or a creator that is not a named Person" ] ;
+    sh:property [ sh:path schema:creator ; sh:pattern "^https://orcid.org/[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X]$" ;
+                  sh:severity sh:Warning ; sh:message "creator not identified by an ORCID iD (recommended for F1)" ] ;
+    sh:property [ sh:path schema:keywords ; sh:minCount 1 ; sh:minLength 1 ] ;
+    sh:property [ sh:path dct:conformsTo ; sh:hasValue <https://w3id.org/ro/wfrun/process/0.5> ;
+                  sh:message "root dataset does not declare the Process Run Crate profile" ] ;
+    sh:property [ sh:path schema:about ; sh:minCount 1 ; sh:class epi:ResearchQuestion ;
+                  sh:message "root dataset is not about a PECO research question" ] .
+
+epish:data_entity_integrity a sh:NodeShape ;
+    sh:targetClass schema:MediaObject ;
+    sh:description "Every file has a sha256 checksum (64 lower-case hex), a size in bytes, a media type and a description." ;
+    sh:property [ sh:path wfrun:sha256 ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9a-f]{64}$" ; sh:message "sha256 missing or malformed" ] ;
+    sh:property [ sh:path schema:contentSize ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9]+$" ; sh:message "contentSize missing or not a byte count" ] ;
+    sh:property [ sh:path schema:encodingFormat ; sh:minCount 1 ; sh:message "encodingFormat missing" ] ;
+    sh:property [ sh:path schema:description ; sh:minCount 1 ; sh:minLength 1 ; sh:message "file without a description" ] .
+
+epish:table_columns_defined a sh:NodeShape ;
+    sh:targetSubjectsOf schema:variableMeasured ;
+    sh:description "Every column a published table measures is a variable the data dictionary defines (the crate's #var/... node and the dictionary's definition are one node)." ;
+    sh:property [ sh:path schema:variableMeasured ; sh:node epish:DefinedVariable ;
+                  sh:message "a published column has no data-dictionary definition" ] .
+
+epish:dictionary_tables_published a sh:NodeShape ;
+    sh:targetClass epi:Variable ;
+    sh:description "Every dictionary variable of a published table is listed in that table's variableMeasured." ;
+    sh:sparql [ a sh:SPARQLConstraint ; sh:prefixes epish:prefixes ;
+                sh:message "dictionary variable {$this} is in published table {?t} but not in its variableMeasured" ;
+                sh:select """SELECT $this ?t WHERE { $this epi:inTable ?t . ?t a schema:MediaObject .
+                             FILTER NOT EXISTS { ?t schema:variableMeasured $this } }""" ] .
+
+epish:peco_variables_published a sh:NodeShape ;
+    sh:targetClass epi:PecoElement ;
+    sh:description "Every variable that operationalises a PECO element is in a table the crate publishes, or in a withheld table that the crate describes by checksum and access conditions." ;
+    sh:sparql [ a sh:SPARQLConstraint ; sh:prefixes epish:prefixes ;
+                sh:message "PECO variable {?v} is in table {?t}, which the crate neither publishes nor describes as withheld" ;
+                sh:select """SELECT $this ?v ?t WHERE { $this epi:boundTo ?v . ?v epi:inTable ?t .
+                             FILTER NOT EXISTS { ?t a schema:MediaObject }
+                             FILTER NOT EXISTS { ?t schema:conditionsOfAccess ?c ; wfrun:sha256 ?h } }""" ] .
+
+epish:provenance_covers_stages a sh:NodeShape ;
+    sh:target [ a sh:SPARQLTarget ; sh:prefixes epish:prefixes ;
+                sh:select "SELECT ?this WHERE { ?this a epi:Skill ; epi:forStage ?s FILTER (?s != \"package\") }" ] ;
+    sh:description "Every stage before 'package' (contracts.yaml) has a completed stage run in the crate's provenance, with start, end, inputs and outputs." ;
+    sh:property [ sh:path [ sh:inversePath schema:instrument ] ; sh:qualifiedMinCount 1 ;
+                  sh:qualifiedValueShape [ sh:class epi:StageRun ;
+                      sh:property [ sh:path schema:startTime ; sh:minCount 1 ] ;
+                      sh:property [ sh:path schema:endTime ; sh:minCount 1 ] ;
+                      sh:property [ sh:path schema:actionStatus ; sh:hasValue schema:CompletedActionStatus ] ;
+                      sh:property [ sh:path prov:used ; sh:minCount 1 ] ;
+                      sh:property [ sh:path prov:generated ; sh:minCount 1 ] ] ;
+                  sh:message "stage has no complete, completed stage run in the provenance" ] .
+
+epish:stage_outputs_verified a sh:NodeShape ;
+    sh:target [ a sh:SPARQLTarget ; sh:prefixes epish:prefixes ;
+                sh:select "SELECT DISTINCT ?this WHERE { ?a a epi:StageRun ; prov:generated ?this }" ] ;
+    sh:description "Every output of a stage run was checked by its independent validator and by Z3, and by the semantic check where the contract requires one." ;
+    sh:property [ sh:path epi:isObjectOf ; sh:qualifiedValueShape [ sh:class epi:Validation ] ; sh:qualifiedMinCount 1 ;
+                  sh:message "stage output not checked by an independent validator" ] ;
+    sh:property [ sh:path epi:isObjectOf ; sh:qualifiedValueShape [ sh:class epi:FormalVerification ] ; sh:qualifiedMinCount 1 ;
+                  sh:message "stage output not covered by a Z3 verification" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ; sh:prefixes epish:prefixes ;
+                sh:message "stage output of a stage that requires a semantic check was not checked by one" ;
+                sh:select """SELECT $this WHERE { ?a prov:generated $this ; epi:requiresSemanticCheck true .
+                             FILTER NOT EXISTS { ?c a epi:SemanticCheck ; prov:used $this } }""" ] .
+
+epish:lineage_reaches_inputs a sh:NodeShape ;
+    sh:target [ a sh:SPARQLTarget ; sh:prefixes epish:prefixes ;
+                sh:select "SELECT DISTINCT ?this WHERE { ?a a epi:StageRun ; schema:instrument/epi:forStage \"report\" ; prov:generated ?this }" ] ;
+    sh:description "Every report output depends, through the provenance chain (epi:dependsOn, transitive), on the spec, the raw linelist and the locked research question." ;
+    sh:sparql [ a sh:SPARQLConstraint ; sh:prefixes epish:prefixes ;
+                sh:message "report output does not depend on input/spec.yaml" ;
+                sh:select """SELECT $this WHERE { FILTER NOT EXISTS { $this epi:dependsOn ?s FILTER (STRENDS(STR(?s), "/input/spec.yaml")) } }""" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ; sh:prefixes epish:prefixes ;
+                sh:message "report output does not depend on the raw linelist (input/raw.csv)" ;
+                sh:select """SELECT $this WHERE { FILTER NOT EXISTS { $this epi:dependsOn ?s FILTER (STRENDS(STR(?s), "input/raw.csv")) } }""" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ; sh:prefixes epish:prefixes ;
+                sh:message "report output does not depend on the research question (00_protocol/question.json)" ;
+                sh:select """SELECT $this WHERE { FILTER NOT EXISTS { $this epi:dependsOn ?s FILTER (STRENDS(STR(?s), "/00_protocol/question.json")) } }""" ] .
+
+epish:checkpoints_approved a sh:NodeShape ;
+    sh:target [ a sh:SPARQLTarget ; sh:prefixes epish:prefixes ;
+                sh:select "SELECT ?this WHERE { ?this a epi:StageRun ; epi:requiresApproval true }" ] ;
+    epi:vacuousAllowed "Evaluation runs (manifest mode 'evaluation') have no checkpoints, so this shape has no focus nodes there." ;
+    sh:description "Every stage run at a checkpoint of an analysis run has its outputs reviewed by a named person (ReviewAction)." ;
+    sh:sparql [ a sh:SPARQLConstraint ; sh:prefixes epish:prefixes ;
+                sh:message "output {?o} of a checkpoint stage has no human review" ;
+                sh:select """SELECT $this ?o WHERE { $this prov:generated ?o .
+                             FILTER NOT EXISTS { ?r a schema:ReviewAction ; prov:used ?o ; prov:wasAssociatedWith ?p . ?p a schema:Person } }""" ] .

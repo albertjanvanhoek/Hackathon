@@ -14,7 +14,9 @@
 #   - after each stage: structural contract check, then the validator, then Z3: a stage only
 #     passes with exit code 0 AND a fresh, well-formed validation.json whose required checks all
 #     pass AND a fresh formal/<stage>.json in which every required obligation got its expected
-#     result (sat for consistency/witness, unsat for theorem/instance)
+#     result (sat for consistency/witness, unsat for theorem/instance), and, for stages whose
+#     contract lists 'semantic' checks, a fresh semantic/<stage>.json in which the OWL 2 RL
+#     closure is consistent and every required SHACL shape holds and is non-vacuous
 #   - integrity (inputs, code, earlier outputs and formal results) is verified after every stage
 #     and before every exit
 #   - checkpoints pause the run; continuing requires an approval record whose hashes match
@@ -38,6 +40,16 @@ call_prover <- function(set, spec_file, rdir, nonce, log) {
   list(code = code, secs = round(as.numeric(difftime(Sys.time(), t0, units = "secs")), 2))
 }
 
+# OWL 2 RL + SHACL checks of one semantic set (framework/semantic/check.py)
+call_semantic <- function(set, spec_file, rdir, nonce, log) {
+  t0 <- Sys.time()
+  code <- system2("python3", c("-B", "framework/semantic/check.py", set, shQuote(spec_file), shQuote(rdir)),
+                  stdout = log, stderr = log,
+                  env = c(paste0("EPI_ROOT=", normalizePath(".")), paste0("EPI_SEMANTIC_NONCE=", nonce)))
+  list(code = code, secs = round(as.numeric(difftime(Sys.time(), t0, units = "secs")), 2))
+}
+NEEDS_SEMANTIC <- any(vapply(contracts$stages, function(s) length(s$semantic) > 0, TRUE))
+
 # ---------------------------------------------------------------------------
 # set up a new run or resume an existing one
 # ---------------------------------------------------------------------------
@@ -54,6 +66,8 @@ if (length(args) && args[1] == "--resume") {
   if (!file.exists(spec_path)) die_usage(paste("spec not found:", spec_path))
   spec <- read_yaml(spec_path)
 
+  if (NEEDS_SEMANTIC && !semantic_ready())
+    die_usage("the semantic layer needs python3 with rdflib, pyshacl, owlrl and pyyaml (pip install rdflib pyshacl owlrl pyyaml)")
   errs <- check_spec(spec, contracts)
   if (length(errs)) { cat("INVALID SPEC\n", paste(" -", errs, collapse = "\n"), "\n"); quit(save = "no", status = EXIT[["invalid"]]) }
   # formal preflight: Z3 'spec' obligations on the spec as given, before a run folder exists
@@ -74,7 +88,7 @@ if (length(args) && args[1] == "--resume") {
   dir.create(out_root, recursive = TRUE, showWarnings = FALSE)
   run_dir <- file.path(out_root, run_id)
   if (file.exists(run_dir) || !dir.create(run_dir)) die_usage(paste("run folder exists or cannot be created:", run_dir))
-  for (d in c("input", "stages", "checkpoints", "approvals", "formal")) dir.create(file.path(run_dir, d))
+  for (d in c("input", "stages", "checkpoints", "approvals", "formal", "semantic")) dir.create(file.path(run_dir, d))
 
   raw_snap <- file.path(run_dir, "input", "raw.csv")
   if (!file.copy(spec$data$raw_path, raw_snap)) die_usage("could not snapshot raw data")
@@ -214,12 +228,25 @@ for (name in todo) {
   ie <- integrity_errors(); if (length(ie)) { cat("INTEGRITY\n"); finish("integrity_failure", sprintf("during formal verification of '%s'", name), ie) }
   if (length(fe)) { cat("UNPROVED\n"); finish("failed", sprintf("formal verification of '%s' failed (see formal/%s.json)", name, name), fe) }
 
+  # OWL 2 RL + SHACL: the stage's semantic checks (framework/semantic/shapes/), if the contract lists any
+  if (length(stage$semantic)) {
+    dir.create(file.path(run_dir, "semantic"), showWarnings = FALSE)
+    unlink(file.path(run_dir, "semantic", paste0(name, SEMANTIC_FILES)))
+    snonce <- rand_hex(16)
+    sm <- call_semantic(name, spec_snap, run_dir, snonce, file.path(run_dir, paste0(stage$dir, "_semantic.log")))
+    se2 <- check_semantic(run_dir, name, stage$semantic, snonce, sm$code)
+    log_event(event = "stage_semantic", stage = name, exit_code = sm$code, seconds = sm$secs, problems = se2)
+    ie <- integrity_errors(); if (length(ie)) { cat("INTEGRITY\n"); finish("integrity_failure", sprintf("during semantic checks of '%s'", name), ie) }
+    if (length(se2)) { cat("NONCONFORMING\n"); finish("failed", sprintf("semantic checks of '%s' failed (see semantic/%s.json)", name, name), se2) }
+  }
+
   outs <- outputs_digest(run_dir, stage)
   fdig <- formal_digest(run_dir, name)
   write_json(list(stage = name, validated = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"), outputs = outs, formal = fdig),
              file.path(run_dir, "stages", paste0(name, ".json")), auto_unbox = TRUE, pretty = TRUE)
   Sys.chmod(list.files(file.path(run_dir, stage$dir), full.names = TRUE, recursive = TRUE), "0444")
   Sys.chmod(file.path(run_dir, "formal", paste0(name, c(".smt2", ".out", ".json"))), "0444")
+  if (length(stage$semantic)) Sys.chmod(file.path(run_dir, "semantic", paste0(name, SEMANTIC_FILES)), "0444")
   cat("ok\n")
 
   if (name %in% unlist(spec$checkpoints) && !eval_mode) {
@@ -239,7 +266,9 @@ for (name in todo) {
       model = c("- `03_model/estimates.csv` and `03_model/model_report.json`: fit window, warnings,",
                 "  and the onset-completeness diagnostic (`completeness_trend`)"),
       sprintf("- `%s/`", stage$dir))
-    review <- c(review, formal_line)
+    review <- c(review, formal_line,
+                if (length(stage$semantic)) sprintf("- `semantic/%s.json`: %d OWL/SHACL checks passed (knowledge graph: `semantic/%s.kg.nt`)",
+                                                    name, length(stage$semantic), name))
     writeLines(c(sprintf("# Checkpoint after stage: %s", name), "",
       "The run is paused. A **human** reviews the outputs below and approves in a terminal:", "", review, "",
       "Approve (human only, needs an interactive terminal):", "",

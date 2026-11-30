@@ -3,7 +3,8 @@
 #                           + 06_package/package_report.json
 # The crate mirrors the run folder (same relative paths), adds the research materials
 # (code, skills, contracts, dictionary schema), the Z3 theory and a verification script, and
-# describes everything in ro-crate-metadata.json. Row-level files are included only if
+# describes everything in ro-crate-metadata.json. v0.3: also the semantic layer (OWL ontology,
+# SHACL shapes, the knowledge graph and SHACL report of every earlier semantic set) under semantic/. Row-level files are included only if
 # spec$fair$row_level_data is "include"; otherwise they are described by checksum (withheld).
 suppressPackageStartupMessages({ library(yaml); library(jsonlite) })
 args <- commandArgs(trailingOnly = TRUE)
@@ -24,6 +25,8 @@ stages <- vapply(contracts$stages, `[[`, "", "name")
 prior <- stages[seq_len(match("package", stages) - 1)]
 stage_dir <- setNames(vapply(contracts$stages, `[[`, "", "dir"), stages)
 FORMAL_SETS <- c("spec", prior)
+SEMANTIC_SETS <- prior[vapply(contracts$stages[match(prior, stages)], function(st) length(st$semantic) > 0, TRUE)]
+SEMANTIC_FILES <- c(".kg.nt", ".report.ttl", ".json")
 
 sha256 <- function(p) {
   tool <- if (nzchar(Sys.which("sha256sum"))) "sha256sum" else c("shasum", "-a", "256")
@@ -42,7 +45,8 @@ run_files <- c("input/spec.yaml", "input/raw.csv", "manifest.json", "log.jsonl",
                file.path("stages", list.files(rd("stages"))), file.path("checkpoints", list.files(rd("checkpoints"))),
                file.path("approvals", list.files(rd("approvals"))),
                unlist(lapply(stage_dir[prior], function(d) file.path(d, list.files(rd(d), recursive = TRUE)))),
-               file.path("formal", paste0(rep(FORMAL_SETS, each = 3), c(".smt2", ".out", ".json"))))
+               file.path("formal", paste0(rep(FORMAL_SETS, each = 3), c(".smt2", ".out", ".json"))),
+               file.path("semantic", paste0(rep(SEMANTIC_SETS, each = 3), SEMANTIC_FILES)))
 for (f in run_files) {
   if (!file.exists(rd(f))) next
   if (f %in% ROW_LEVEL && !include_rows) { withheld <- c(withheld, f); next }
@@ -87,6 +91,47 @@ writeLines(c(
   file.path(crate, "formal", "README.md"))
 copied <- c(copied, "formal/README.md")
 
+# semantic layer: ontology, shapes, local JSON-LD context, verification script
+sem_src <- file.path(root, "framework", "semantic")
+for (f in list.files(sem_src, recursive = TRUE, pattern = "\\.(ttl|jsonld)$"))
+  copied <- c(copied, put(file.path(sem_src, f), file.path("semantic", f)))
+writeLines(c(
+  "#!/bin/sh",
+  "# Re-runs every semantic set recorded in this folder (OWL 2 RL closure + SHACL) on the crate's own",
+  "# files and compares the knowledge graph (byte for byte) and the per-check results with the recorded",
+  "# ones. Needs python3 with rdflib, pyshacl, owlrl and pyyaml. Usage: sh semantic/verify.sh",
+  "cd \"$(dirname \"$0\")/..\" || exit 2",
+  "python3 -c 'import rdflib, pyshacl, owlrl, yaml' 2>/dev/null || { echo 'python3 with rdflib, pyshacl, owlrl, pyyaml needed'; exit 2; }",
+  "tmp=$(mktemp -d); fail=0",
+  "for f in semantic/*.json; do",
+  "  set=$(basename \"$f\" .json)",
+  "  python3 materials/framework/semantic/check.py \"$set\" input/spec.yaml . --assets=semantic --root=materials --out=\"$tmp\" >/dev/null 2>&1",
+  "  if cmp -s \"$tmp/$set.kg.nt\" \"semantic/$set.kg.nt\" && python3 -c '",
+  "import json, sys",
+  "a, b = (json.load(open(p)) for p in sys.argv[1:])",
+  "key = lambda r: (r[\"passed\"], [(c[\"id\"], c[\"focus_nodes\"], c[\"violations\"], c[\"passed\"]) for c in r[\"checks\"]])",
+  "sys.exit(0 if key(a) == key(b) else 1)' \"$tmp/$set.json\" \"$f\"",
+  "  then echo \"OK    $set\"; else echo \"DIFF  $set\"; fail=1; fi",
+  "done",
+  "rm -rf \"$tmp\"; exit $fail"), file.path(crate, "semantic", "verify.sh"))
+writeLines(c(
+  "# Semantic layer of this run (OWL + SHACL)", "",
+  "The Z3 formalisation (`formal/`) checks the arithmetic and logic of the values. This folder checks the",
+  "*meaning and structure* of the published metadata, in shared vocabularies (schema.org, PROV-O, SKOS).", "",
+  "- `ontology/epi.ttl`: the epi ontology (OWL 2 RL): PECO classes, variables and tables, roles (SKOS), and the",
+  "  alignment that reads RO-Crate actions as PROV-O activities (classified by instrument: stage run, validation,",
+  "  Z3 verification, semantic check), with a transitive `epi:dependsOn` lineage.",
+  "- `shapes/*.ttl`: the SHACL shapes (the guardrails).",
+  "- `context/ro-crate-1.2-subset.jsonld`: the JSON-LD context used to read `ro-crate-metadata.json` offline.",
+  "- `<set>.kg.nt`: the knowledge graph the checks ran on (sorted N-Triples); `<set>.report.ttl`: the SHACL",
+  "  report; `<set>.json`: per check the focus nodes, violations and verdict.",
+  "- Every set starts with `graph_consistent` (no OWL inconsistency), and a shape without focus nodes fails",
+  "  (vacuity guard): the counterparts of Z3's `facts_consistent`.", "",
+  "Re-check: `sh semantic/verify.sh`. The package step's own semantic results (this crate is described,",
+  "checksummed and traceable) are recorded in the run folder as `semantic/package.*`, like `formal/package.*`."),
+  file.path(crate, "semantic", "README.md"))
+copied <- c(copied, "semantic/verify.sh", "semantic/README.md")
+
 # ---- 2. README -------------------------------------------------------------------------------
 res <- fromJSON(rd("05_report", "results.json"), simplifyVector = FALSE)
 writeLines(c(
@@ -100,12 +145,15 @@ writeLines(c(
   sprintf("| `input/` | the spec%s |", if (include_rows) " and the raw linelist snapshot" else " (the raw linelist is withheld: row level)"),
   sprintf("| `01_clean/` … `05_report/` | stage outputs and their validation results%s |", if (include_rows) "" else "; row-level files withheld"),
   "| `formal/` | Z3 theory, instances, outputs and results; `verify.sh` |",
+  "| `semantic/` | OWL ontology, SHACL shapes, knowledge graph and SHACL reports; `verify.sh` |",
   "| `materials/` | the code, skills, contracts and dictionary schema that produced this run |",
   "| `manifest.json`, `log.jsonl`, `stages/`, `checkpoints/`, `approvals/`, `logs/` | provenance |", "",
   "## Verify", "",
   "Every file's `sha256` and `contentSize` are recorded in `ro-crate-metadata.json`. To re-check the",
   "formal verification (needs `z3` on the PATH):", "",
   "    sh formal/verify.sh", "",
+  "To re-check the semantic layer (needs python3 with rdflib, pyshacl, owlrl, pyyaml):", "",
+  "    sh semantic/verify.sh", "",
   "## Licence and citation", "",
   sprintf("Content licence: %s. Creators: %s.", fair$license, paste(vapply(fair$creators, `[[`, "", "name"), collapse = "; ")),
   if (!is.null(fair$identifier)) sprintf("Identifier: %s", fair$identifier)), file.path(crate, "README.md"))
@@ -116,7 +164,8 @@ copied <- unique(copied)
 mime <- function(p) switch(tolower(tools::file_ext(p)), csv = "text/csv", json = "application/json", md = "text/markdown",
   html = "text/html", png = "image/png", yaml = "application/yaml", yml = "application/yaml", smt2 = "text/plain",
   out = "text/plain", log = "text/plain", jsonl = "application/x-ndjson", r = "text/x-r-source", py = "text/x-python",
-  sh = "application/x-sh", "application/octet-stream")
+  sh = "application/x-sh", ttl = "text/turtle", nt = "application/n-triples", jsonld = "application/ld+json",
+  "application/octet-stream")
 describe <- function(p) {
   d <- c("input/spec.yaml" = "Analysis spec as used by the run (snapshot).",
          "input/raw.csv" = "Raw linelist as received (read-only snapshot).",
@@ -128,7 +177,11 @@ describe <- function(p) {
          "00_protocol/data_dictionary.json" = "Data dictionary as Frictionless Table Schemas.",
          "05_report/report.md" = "Report (Markdown).", "05_report/report.html" = "Report (HTML).",
          "05_report/results.json" = "Structured results from which the report is rendered.",
-         "formal/verify.sh" = "Re-runs Z3 on every formal instance and compares with the recorded output.")
+         "formal/verify.sh" = "Re-runs Z3 on every formal instance and compares with the recorded output.",
+         "semantic/verify.sh" = "Re-runs the OWL 2 RL + SHACL checks of every semantic set and compares with the recorded results.",
+         "semantic/README.md" = "What the semantic layer (OWL ontology, SHACL shapes, knowledge graph) checks.",
+         "semantic/ontology/epi.ttl" = "The epi ontology (OWL 2 RL), aligned to schema.org, PROV-O and SKOS.",
+         "semantic/context/ro-crate-1.2-subset.jsonld" = "Local subset of the RO-Crate 1.2 JSON-LD context, for offline reading.")
   if (!is.na(d[p])) return(unname(d[p]))
   t <- dd[dd$file == p, ]
   if (startsWith(p, "formal/theory/")) return(sprintf("SMT-LIB 2.6 theory: %s.", basename(p)))
@@ -136,6 +189,10 @@ describe <- function(p) {
   if (grepl("^formal/.*\\.out$", p)) return(sprintf("Z3 output for formal set '%s'.", sub("\\.out$", "", basename(p))))
   if (grepl("^formal/.*\\.json$", p)) return(sprintf("Obligation results of formal set '%s'.", sub("\\.json$", "", basename(p))))
   if (grepl("validation\\.json$", p)) return(sprintf("Independent validator result of stage folder %s.", dirname(p)))
+  if (startsWith(p, "semantic/shapes/")) return(sprintf("SHACL shapes: %s.", basename(p)))
+  if (grepl("^semantic/.*\\.kg\\.nt$", p)) return(sprintf("Knowledge graph checked by semantic set '%s' (sorted N-Triples).", sub("\\.kg\\.nt$", "", basename(p))))
+  if (grepl("^semantic/.*\\.report\\.ttl$", p)) return(sprintf("SHACL validation report of semantic set '%s'.", sub("\\.report\\.ttl$", "", basename(p))))
+  if (grepl("^semantic/[^/]*\\.json$", p)) return(sprintf("Check results of semantic set '%s' (OWL consistency and SHACL shapes).", sub("\\.json$", "", basename(p))))
   if (startsWith(p, "materials/")) return(sprintf("Research material: %s.", sub("^materials/", "", p)))
   if (startsWith(p, "logs/")) return("Console log of a stage step.")
   if (startsWith(p, "stages/")) return("Record of a validated and verified stage (output and formal hashes).")
@@ -158,6 +215,8 @@ for (p in sort(copied)) {
             contentSize = as.character(file.size(full)), sha256 = sha256(full))
   if (grepl("\\.(R)$", p)) e$programmingLanguage <- list(`@id` = "#R")
   if (grepl("\\.smt2$", p)) e$conformsTo <- list(`@id` = "#smt-lib-2.6")
+  if (startsWith(p, "semantic/shapes/")) e$conformsTo <- list(`@id` = "https://www.w3.org/TR/shacl/")
+  if (p == "semantic/ontology/epi.ttl") e$conformsTo <- list(`@id` = "https://www.w3.org/TR/owl2-profiles/#OWL_2_RL")
   if (p == "00_protocol/data_dictionary.json") e$conformsTo <- list(`@id` = "https://specs.frictionlessdata.io/table-schema/")
   if (p %in% c("00_protocol/data_dictionary.csv", "00_protocol/data_dictionary.json"))
     e$about <- ref(sort(unique(c(intersect(dd$file, copied), withheld_id(intersect(dd$file, withheld))))))
@@ -209,6 +268,12 @@ add(list(`@id` = "#R", `@type` = "ComputerLanguage", name = "R", version = manif
 add(list(`@id` = "#smt-lib-2.6", `@type` = "CreativeWork", name = "SMT-LIB Standard, version 2.6", url = "https://smt-lib.org/"))
 add(list(`@id` = "#z3", `@type` = "SoftwareApplication", name = "Z3 theorem prover", softwareVersion = manifest$solver %||% "",
          url = "https://github.com/Z3Prover/z3"))
+sem_engine <- if (length(SEMANTIC_SETS)) fromJSON(rd("semantic", paste0(SEMANTIC_SETS[1], ".json")), simplifyVector = FALSE)$engine else list()
+add(list(`@id` = "#pyshacl", `@type` = "SoftwareApplication", name = "pySHACL with OWL 2 RL closure (owlrl, rdflib)",
+         softwareVersion = sprintf("pyshacl %s; owlrl %s; rdflib %s", sem_engine$pyshacl %||% "?", sem_engine$owlrl %||% "?", sem_engine$rdflib %||% "?"),
+         url = "https://github.com/RDFLib/pySHACL", hasPart = ref(intersect(c("materials/framework/semantic/check.py", "materials/framework/semantic/kg.py"), copied))))
+add(list(`@id` = "https://www.w3.org/TR/shacl/", `@type` = "CreativeWork", name = "Shapes Constraint Language (SHACL)"))
+add(list(`@id` = "https://www.w3.org/TR/owl2-profiles/#OWL_2_RL", `@type` = "CreativeWork", name = "OWL 2 RL profile"))
 add(list(`@id` = "#harness", `@type` = "SoftwareApplication", name = "epi-pipeline harness (run_pipeline.R)",
          softwareVersion = manifest$code_digest, hasPart = ref("materials/run_pipeline.R")))
 skill_desc <- function(dir) { md <- readLines(file.path(root, dir, "SKILL.md")); sub("^description:\\s*", "", grep("^description:", md, value = TRUE)[1]) }
@@ -246,6 +311,15 @@ for (s in prior) {
            result = ref(paste0("formal/", s, c(".smt2", ".out", ".json"))), startTime = iso(frm$time, frm$seconds), endTime = iso(frm$time),
            actionStatus = list(`@id` = "http://schema.org/CompletedActionStatus")))
   actions <- c(actions, paste0("#action/", s, c("", "/validate", "/formal")))
+  sem <- t_of("stage_semantic", s)
+  if (s %in% SEMANTIC_SETS && !is.null(sem)) {
+    add(list(`@id` = paste0("#action/", s, "/semantic"), `@type` = "CreateAction", name = sprintf("OWL/SHACL checks of stage '%s'", s),
+             instrument = list(`@id` = "#pyshacl"),
+             object = ref(c(unname(stage_outputs(s)), "semantic/ontology/epi.ttl", paste0("semantic/shapes/", s, ".ttl"))),
+             result = ref(paste0("semantic/", s, SEMANTIC_FILES)), startTime = iso(sem$time, sem$seconds), endTime = iso(sem$time),
+             actionStatus = list(`@id` = "http://schema.org/CompletedActionStatus")))
+    actions <- c(actions, paste0("#action/", s, "/semantic"))
+  }
 }
 add(list(`@id` = "#action/spec/formal", `@type` = "CreateAction", name = "Z3 preflight obligations of the spec",
          instrument = list(`@id` = "#z3"), object = ref(c("input/spec.yaml", "formal/theory/spec.smt2")),

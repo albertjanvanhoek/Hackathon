@@ -4,7 +4,9 @@
 #
 #   Rscript experiments/ablation/run_ablation.R [--design=loo|single|full|factorial] [--faults=id,id]
 #                                               [--reps=1] [--jobs=2] [--out=experiments/ablation/results/<label>]
-#                                               [--label=<text>] [--keep] [--check]
+#                                               [--label=<text>] [--keep] [--check] [--dashboards]
+# --dashboards keeps the live run dashboard on (off by default so it does not enter the timings);
+# with --keep each run's dashboard.html stays in its temporary copy.
 #
 # Designs (configurations = sets of disabled components):
 #   loo        all on; each component off in turn (leave one out); all off            (7 configurations)
@@ -49,7 +51,10 @@ configs <- switch(design,
 
 # ---- one run ---------------------------------------------------------------------------------------
 copy_pipeline <- function() {
-  dst <- file.path(tempfile("epi-ablation-"), "epi-pipeline"); dir.create(dst, recursive = TRUE)
+  # with --keep the copies go into the result folder (R's own temp folder is deleted when R exits)
+  base <- if (keep) file.path(out_dir, "runs") else tempdir()
+  dir.create(base, showWarnings = FALSE, recursive = TRUE)
+  dst <- file.path(tempfile("epi-ablation-", tmpdir = base), "epi-pipeline"); dir.create(dst, recursive = TRUE)
   for (p in c("run_pipeline.R", "contracts.yaml", "dictionary.yaml", "requirements.yaml", "architecture.yaml", "framework", "skills", "data"))
     file.copy(file.path(root, p), dst, recursive = TRUE)
   case <- dirname(corpus$base_spec)
@@ -113,7 +118,8 @@ run_one <- function(job) {
   t0 <- Sys.time()
   out <- suppressWarnings(system2("Rscript", c("run_pipeline.R", corpus$base_spec, "--eval", "--out=runs",
                                                if (length(job$disabled)) paste0("--disable=", paste(job$disabled, collapse = ","))),
-                                  stdout = TRUE, stderr = TRUE, stdin = "/dev/null"))
+                                  stdout = TRUE, stderr = TRUE, stdin = "/dev/null",
+                                  env = if ("--dashboards" %in% args) character() else "EPI_DASHBOARD=0"))   # rendering off: clean timing
   secs <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
   line <- grep("^Run folder:", out, value = TRUE)
   rd <- if (length(line)) trimws(sub("^Run folder:", "", tail(line, 1))) else NA

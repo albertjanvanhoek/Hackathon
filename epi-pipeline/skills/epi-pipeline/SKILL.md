@@ -33,7 +33,10 @@ tell the human, do not try to work around it. Stage-by-stage, what Z3 proves is 
      you and **decided by the human** (default `reference_only` for real surveillance data).
    Show it to the human; run only after confirmation.
 3. **Run:** `Rscript run_pipeline.R specs/<id>.yaml`. The harness checks the spec (schema, then
-   Z3 preflight) first.
+   Z3 preflight) first. It prints `Follow the run: <run_dir>/dashboard.html`: give the human that
+   path straight away. The page shows the question, which stage and check is running, every result
+   and failure reason, and your own tool calls (recorded by the guardrail hook, blocked ones in red);
+   `outputs/index.html` lists all runs. It only observes: never treat it as an approval or edit it.
 4. **Act on the exit status:**
 
 | Exit | Status | What you do |

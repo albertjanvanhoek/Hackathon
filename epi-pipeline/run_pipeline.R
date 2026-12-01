@@ -139,8 +139,20 @@ eval_mode <- identical(manifest$mode, "evaluation")
 ON <- components_of(manifest)
 RUN_T0 <- Sys.time()
 
-log_event <- function(...) cat(toJSON(list(time = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"), ...), auto_unbox = TRUE),
-                               "\n", file = file.path(run_dir, "log.jsonl"), append = TRUE, sep = "")
+# every event is appended to log.jsonl and re-renders the live dashboard (framework/dashboard.R;
+# EPI_DASHBOARD=0 switches rendering off). The dashboard only reads; a rendering error never stops a run.
+DASHBOARD_ON <- !identical(Sys.getenv("EPI_DASHBOARD"), "0")
+if (DASHBOARD_ON) source("framework/dashboard.R")
+refresh_dashboard <- function(index = FALSE) if (DASHBOARD_ON) tryCatch({
+  render_dashboard(run_dir, normalizePath("."))
+  if (index) render_index(dirname(normalizePath(run_dir)), normalizePath("."))   # the run list: at start and end only
+}, error = function(e) NULL)
+log_event <- function(...) {
+  ev <- list(time = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"), ...)
+  cat(toJSON(ev, auto_unbox = TRUE), "\n", file = file.path(run_dir, "log.jsonl"), append = TRUE, sep = "")
+  refresh_dashboard(index = isTRUE(ev$event %in% c("run_start", "resume", "checkpoint")))
+}
+step_start <- function(name, step) log_event(event = "step_start", stage = name, step = step)
 
 completed_stages <- function() STAGES[file.exists(file.path(run_dir, "stages", paste0(STAGES, ".json")))]
 
@@ -171,9 +183,11 @@ finish <- function(status, message = "", details = character()) {
                   completed_stages = completed_stages(), run_dir = normalizePath(run_dir),
                   components = as.list(ON), seconds = round(as.numeric(difftime(Sys.time(), RUN_T0, units = "secs")), 2)),
              file.path(run_dir, "run_status.json"), auto_unbox = TRUE, pretty = TRUE)
+  refresh_dashboard(index = TRUE)
   cat(sprintf("\n[%s] %s %s\n", toupper(status), manifest$run_id, message))
   if (length(details)) cat(paste(" -", details), sep = "\n")
   cat("Run folder:", run_dir, "\n")
+  if (DASHBOARD_ON) cat("Dashboard: ", file.path(normalizePath(run_dir), "dashboard.html"), "\n", sep = "")
   quit(save = "no", status = EXIT[[status]])
 }
 
@@ -200,6 +214,7 @@ if (resuming) {
   todo <- setdiff(STAGES, done)
 } else {
   log_event(event = "run_start", run_id = manifest$run_id, mode = manifest$mode)
+  if (DASHBOARD_ON) cat("Follow the run: ", file.path(normalizePath(run_dir), "dashboard.html"), "\n", sep = "")
   todo <- STAGES
 }
 
@@ -220,6 +235,7 @@ for (name in todo) {
   stage <- stage_of(contracts, name)
   cat(sprintf("-> %-10s", name))
   dir.create(file.path(run_dir, stage$dir), showWarnings = FALSE)
+  step_start(name, "run")
   res <- call_script(stage, "run")
   log_event(event = "stage_run", stage = name, exit_code = res$code, seconds = res$secs)
   ie <- integrity_errors(); if (length(ie)) { cat("INTEGRITY\n"); finish("integrity_failure", sprintf("during stage '%s'", name), ie) }
@@ -228,9 +244,11 @@ for (name in todo) {
     finish("failed", sprintf("stage '%s' crashed (see %s)", name, res$log))
   }
   se <- if (ON[["contract_check"]]) check_outputs(run_dir, stage) else character()
+  if (ON[["contract_check"]]) log_event(event = "stage_contract", stage = name, problems = se)
   if (length(se)) { cat("CONTRACT\n"); finish("failed", sprintf("stage '%s' violates its contract", name), se) }
 
   if (ON[["validator"]]) {
+  step_start(name, "validator")
   unlink(file.path(run_dir, stage$dir, "validation.json"))
   nonce <- rand_hex(16)
   val <- call_script(stage, "validate", nonce)
@@ -242,6 +260,7 @@ for (name in todo) {
 
   # Z3: the stage's proof obligations (framework/formal/theory/<stage>.smt2)
   if (ON[["z3"]]) {
+  step_start(name, "z3")
   unlink(file.path(run_dir, "formal", paste0(name, c(".smt2", ".out", ".json"))))
   fnonce <- rand_hex(16)
   pr <- call_prover(name, spec_snap, run_dir, fnonce, file.path(run_dir, paste0(stage$dir, "_formal.log")))
@@ -254,6 +273,7 @@ for (name in todo) {
   # OWL 2 RL + SHACL: the stage's semantic checks (framework/semantic/shapes/), if the contract lists any
   if (length(stage$semantic) && ON[["semantic"]]) {
     dir.create(file.path(run_dir, "semantic"), showWarnings = FALSE)
+    step_start(name, "semantic")
     unlink(file.path(run_dir, "semantic", paste0(name, SEMANTIC_FILES)))
     snonce <- rand_hex(16)
     sm <- call_semantic(name, spec_snap, run_dir, snonce, file.path(run_dir, paste0(stage$dir, "_semantic.log")))
@@ -270,6 +290,7 @@ for (name in todo) {
   Sys.chmod(list.files(file.path(run_dir, stage$dir), full.names = TRUE, recursive = TRUE), "0444")
   if (ON[["z3"]]) Sys.chmod(file.path(run_dir, "formal", paste0(name, c(".smt2", ".out", ".json"))), "0444")
   if (length(stage$semantic) && ON[["semantic"]]) Sys.chmod(file.path(run_dir, "semantic", paste0(name, SEMANTIC_FILES)), "0444")
+  log_event(event = "stage_done", stage = name)
   cat("ok\n")
 
   if (name %in% unlist(spec$checkpoints) && !eval_mode) {

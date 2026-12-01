@@ -8,10 +8,20 @@ code or validated outputs) and OS-level read-only permissions (prevent it). See
 framework/TOOL_POLICY.md.
 
 Exit code 2 blocks the call; the message on stderr is shown to the agent.
+
+Every call it sees is also appended to outputs/agent_activity.jsonl (time, tool, a short target,
+allowed/blocked), which the run dashboard (framework/dashboard.R) shows next to the pipeline's own
+events. Only the target is logged (a path, or the first 240 characters of a command), never file
+contents. Logging never blocks a call and never fails the hook.
 """
+import datetime
 import json
+import os
 import re
 import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # epi-pipeline/
+ACTIVITY = os.path.join(ROOT, "outputs", "agent_activity.jsonl")
 
 # paths an agent must never write to (relative to epi-pipeline/)
 PROTECTED = [
@@ -32,7 +42,29 @@ CD_PROTECTED = re.compile(r"\bcd\s+[\"']?[^\s;&|]*(data/raw|input|outputs|evals/
 call = json.load(sys.stdin)
 tool, args = call.get("tool_name", ""), call.get("tool_input", {}) or {}
 
+
+def target_of(tool_input: dict) -> str:
+    for key in ("command", "file_path", "notebook_path", "path", "pattern", "url", "query"):
+        val = tool_input.get(key)
+        if isinstance(val, str) and val:
+            return val if len(val) <= 240 else val[:240] + "..."
+    return ""
+
+
+def record(decision: str, reason: str = "") -> None:
+    try:
+        os.makedirs(os.path.dirname(ACTIVITY), exist_ok=True)
+        entry = {"time": datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S"), "tool": tool,
+                 "target": target_of(args), "decision": decision, "reason": reason,
+                 "session": call.get("session_id", "")}
+        with open(ACTIVITY, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry) + "\n")
+    except Exception:
+        pass
+
+
 def block(msg: str) -> None:
+    record("blocked", msg)
     sys.stderr.write("Blocked by epi-pipeline tool policy: " + msg + "\n")
     sys.exit(2)
 
@@ -55,4 +87,5 @@ if tool == "Bash":
     if protected(cmd) and WRITE_SIGNS.search(cmd):
         block("command may modify protected files.")
 
+record("allowed")
 sys.exit(0)

@@ -1,4 +1,4 @@
-# Architecture v0.4: a formal question, Z3 from start to finish, FAIR by design, OWL/SHACL beside Z3, and the architecture as data
+# Architecture v0.5: a formal question, Z3 from start to finish, FAIR by design, OWL/SHACL beside Z3, the architecture as data, and a live dashboard
 
 *Written before the implementation (26 Nov 2026) and updated where the implementation refined it.*
 
@@ -253,3 +253,27 @@ outcomes detection, catching component, late detection, silent harm to the publi
 false alarms, and time per component. `--check` (used in CI on a small design) asserts that the
 experiment is sound: no false alarms, no injection errors, and every fault caught with all
 components on. Agent-mode runs (natural defects, tokens, retries, review time) are the next step.
+
+## 8. v0.5: a live run dashboard
+
+*Added 1 Dec 2026.* A run used to be visible only through its terminal output and, afterwards, its
+files. Now every logged event re-renders `<run_dir>/dashboard.html` (`framework/dashboard.R` with
+`framework/dashboard_template.html`), and `outputs/index.html` lists every run in the output folder.
+
+- **What it shows:** the locked research question with its PECO elements; what is happening now
+  ("model is being checked by Z3", since when); a *plate* of stages × gates (stage script, contract,
+  validator, Z3, OWL/SHACL, integrity) with states passed, failed, running, waiting, switched off
+  and not reached; per stage the outputs, every validator check, every Z3 obligation (expected/got)
+  and every SHACL shape (focus nodes, violations), and on a stop the problems and the end of the
+  stage log; the activity feed; and the configuration (which components ran).
+- **Live:** the harness logs `step_start` before each gate, `stage_contract` and `stage_done`; the page
+  reloads every 2 s while the run is going and stops reloading when it ends. Self-contained: no
+  network, no server; it opens from disk, a CI artifact or a shared folder.
+- **The agent next to the pipeline:** the guardrail hook (`protect_paths.py`, now wired for every
+  tool) appends each call to `outputs/agent_activity.jsonl`: time, tool, target (path or first 240
+  characters of a command, never file contents), allowed or blocked with the reason. The dashboard
+  shows the calls in the run's time window, so a reviewer sees what the agent read, ran and tried.
+- **Observes only.** It decides nothing and is not part of the integrity or approval hashes (it is
+  not copied into the crate). A rendering error is caught and never stops a run
+  (`dashboard_never_breaks_run`); `EPI_DASHBOARD=0` switches it off, which the ablation runner does
+  so rendering does not enter the timings (`--dashboards` keeps it on).

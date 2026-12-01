@@ -1,5 +1,5 @@
 {
-  "_comment": "Example for Claude Code. Copy to <repo>/.claude/settings.json and adjust paths if epi-pipeline is not at the repo root. Deny rules are the first line of defence, the hook the second, harness integrity checks the third. OS-level read-only permissions are the only layer that prevents writes outright.",
+  "_comment": "Example for Claude Code. The hook runs on every tool call (matcher *): it enforces the policy on writes and commands and records every call in outputs/agent_activity.jsonl for the run dashboard. Copy to <repo>/.claude/settings.json and adjust paths if epi-pipeline is not at the repo root. Deny rules are the first line of defence, the hook the second, harness integrity checks the third. OS-level read-only permissions are the only layer that prevents writes outright.",
   "permissions": {
     "allow": [
       "Bash(Rscript run_pipeline.R:*)",
@@ -41,7 +41,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash",
+        "matcher": "*",
         "hooks": [
           {
             "type": "command",

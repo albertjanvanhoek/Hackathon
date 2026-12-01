@@ -54,6 +54,11 @@ z3 <run_dir>/formal/<set>.smt2  (re-check)    read-only tools on any file
 | 5. Terminal confirmation in `approve.R` | needs `/dev/tty`, which agent shells normally lack | casual misuse; **not authentication** (the name is not verified) |
 | 6. OS-level read-only permissions | **prevents** writes | everything, if the agent runs as a user without write access |
 
+**Visibility (not a protection layer).** The hook also records every tool call it sees in
+`outputs/agent_activity.jsonl` (time, tool, target, allowed or blocked; never file contents), and the
+run dashboard shows those calls next to the pipeline's events. It shows what happened; it prevents
+nothing, and an agent that bypasses the hook also bypasses the record.
+
 For real surveillance data, use layer 6: run the agent as a separate OS user (or in a
 container) with read-only access to `data/raw/`, `framework/`, `contracts.yaml`,
 `tests/`, the validators and `evals/`, and write access only to `specs/`, `outputs/` and

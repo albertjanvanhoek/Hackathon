@@ -471,3 +471,43 @@ probe("architecture_detects_mismatch", stage = "framework", finding = "E", "the 
   r <- run_r("framework/check_architecture.R")
   list(ok = r$code == 1 && any(grepl("toggles_match_harness .*FAILED", r$out)), detail = sprintf("exit %d", r$code))
 })
+
+# ---- interface: live run dashboard (v0.5) ---------------------------------------------------------------
+dashboard_data_of <- function(path) {
+  h <- paste(readLines(path, warn = FALSE), collapse = "\n")
+  m <- regmatches(h, regexpr('(?s)<script type="application/json" id="data">.*?</script>', h, perl = TRUE))
+  jsonlite::fromJSON(sub("</script>$", "", sub('^<script type="application/json" id="data">', "", m)), simplifyVector = FALSE)
+}
+probe("dashboard_rendered", stage = "harness", finding = "V", "a completed run has a dashboard showing every stage and gate passed, and an index of runs", function() {
+  r <- run_harness(EVAL_SPEC, "--eval")
+  d <- dashboard_data_of(file.path(r$run_dir, "dashboard.html"))
+  gates_ok <- all(vapply(d$stages, function(s) all(vapply(s$gates, function(g) g$state %in% c("passed", "na"), TRUE)), TRUE))
+  ok <- r$code == 0 && identical(d$run$status, "completed") && isTRUE(d$run$finished) && length(d$stages) == 7 && gates_ok &&
+    !any(grepl("http-equiv=\"refresh\"", readLines(file.path(r$run_dir, "dashboard.html")))) && file.exists(file.path(dirname(r$run_dir), "index.html"))
+  list(ok = ok, detail = sprintf("exit %d, status %s, %d stages", r$code, d$run$status, length(d$stages)))
+})
+probe("dashboard_shows_failure", stage = "harness", finding = "V", "a run stopped by a validator shows the failed gate, the reason and later stages not reached", function() {
+  inject(stage_script("analyse"), c('x <- read.csv(file.path(out, "incidence_daily.csv")); x$cases <- rev(x$cases)',
+                                     'write.csv(x, file.path(out, "incidence_daily.csv"), row.names = FALSE)'))
+  r <- run_harness(EVAL_SPEC, "--eval")
+  d <- dashboard_data_of(file.path(r$run_dir, "dashboard.html"))
+  st <- setNames(d$stages, vapply(d$stages, `[[`, "", "name"))
+  ok <- r$code == 1 && identical(d$run$status, "failed") && identical(st$analyse$gates$validator$state, "failed") &&
+    length(st$analyse$gates$validator$problems) > 0 && identical(st$model$gates$run$state, "not_reached") && grepl("validation of 'analyse'", d$run$message)
+  list(ok = ok, detail = sprintf("exit %d; analyse validator %s; model %s", r$code, st$analyse$gates$validator$state, st$model$gates$run$state))
+})
+probe("hook_records_activity", stage = "framework", finding = "V", "the hook records allowed and blocked agent calls (target only) for the dashboard", function() {
+  hook <- function(json) { f <- tempfile(); writeLines(json, f); system2("python3", "framework/guardrails/protect_paths.py", stdin = f, stdout = FALSE, stderr = FALSE) }
+  a <- hook('{"tool_name":"Read","tool_input":{"file_path":"skills/epi-model/SKILL.md"}}')
+  b <- hook('{"tool_name":"Write","tool_input":{"file_path":"framework/lib.R","content":"SECRET-CONTENT"}}')
+  log <- readLines("outputs/agent_activity.jsonl")
+  e <- lapply(log, jsonlite::fromJSON)
+  list(ok = a == 0 && b == 2 && length(e) == 2 && identical(e[[1]]$decision, "allowed") && identical(e[[2]]$decision, "blocked") &&
+         identical(e[[2]]$target, "framework/lib.R") && !any(grepl("SECRET-CONTENT", log, fixed = TRUE)),
+       detail = sprintf("exits %d/%d, %d entries", a, b, length(e)))
+})
+probe("dashboard_never_breaks_run", stage = "harness", finding = "V", "a dashboard that cannot render does not stop or change the run", function() {
+  unlink("framework/dashboard_template.html")
+  r <- run_harness(EVAL_SPEC, "--eval")
+  list(ok = r$code == 0 && !file.exists(file.path(r$run_dir, "dashboard.html")), detail = sprintf("exit %d", r$code))
+})

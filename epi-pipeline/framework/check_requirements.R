@@ -24,12 +24,14 @@ rq <- read_yaml("requirements.yaml")
 groups <- c(question = "Formal research question (PECO)", z3 = "Z3 from start to finish", fair = "FAIR by design (RO-Crate)",
             adapt = "Adapt everything", formalise_request = "Formalise the request",
             semantic = "Semantic layer: OWL + SHACL (v0.3)",
-            architecture = "Architecture model and ablation experiment (v0.4)")
-md <- c("# Requirements (v0.4)", "",
+            architecture = "Architecture model and ablation experiment (v0.4)",
+            interface = "Interface: live run dashboard (v0.5)")
+md <- c("# Requirements (v0.5)", "",
         "Generated from `requirements.yaml` by `Rscript framework/check_requirements.R --render`. Do not edit by hand.", "",
         "## The request (26 Nov 2026)", "", paste(">", rq$request), "",
         if (!is.null(rq$request_semantic)) c("## The request (30 Nov 2026)", "", paste(">", rq$request_semantic), ""),
         if (!is.null(rq$request_architecture)) c("## The request (30 Nov 2026, later)", "", paste(">", rq$request_architecture), ""),
+        if (!is.null(rq$request_interface)) c("## The request (1 Dec 2026)", "", paste(">", rq$request_interface), ""),
         sprintf("Traceability proved with Z3 (`framework/formal/theory/requirements.smt2`): %s.",
                 if (isTRUE(res$passed)) "every part of the request is covered; every requirement is implemented and verified" else "NOT PROVED"), "")
 for (g in names(groups)) {

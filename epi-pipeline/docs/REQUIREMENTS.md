@@ -1,4 +1,4 @@
-# Requirements (v0.4)
+# Requirements (v0.5)
 
 Generated from `requirements.yaml` by `Rscript framework/check_requirements.R --render`. Do not edit by hand.
 
@@ -13,6 +13,10 @@ Generated from `requirements.yaml` by `Rscript framework/check_requirements.R --
 ## The request (30 Nov 2026, later)
 
 > So we will need to formalize the architecture we have - and work towards an experiment where we can switch - steps on and off - and see the impact on speed, quality, money, time (etc.) so someone can formally appreciate the benefit of different components. [...] As it becomes something we can test during the hackathon. And can publish afterwards.
+
+## The request (1 Dec 2026)
+
+> Could you add an interface to the workflow? Thus an overview what the agent are doing when the workflow runs?
 
 Traceability proved with Z3 (`framework/formal/theory/requirements.smt2`): every part of the request is covered; every requirement is implemented and verified.
 
@@ -92,4 +96,12 @@ Traceability proved with Z3 (`framework/formal/theory/requirements.smt2`): every
 | E5 | An ablation runner switches components on and off (leave-one-out, single, full, factorial designs) and measures detection, the catching component, late detection, silent harm to the published conclusion, false alarms and time per run and per component. | `experiments/ablation/run_ablation.R`<br>`experiments/ablation/report_ablation.R` | `script:experiments/ablation/run_ablation.R`<br>`script:experiments/ablation/results/v0.4-full/report.md` |
 | E6 | The experiment is pre-registered as a PECO question with expectations and limits stated before the first full run, so its results can be published. | `experiments/ablation/PROTOCOL.md` | `script:experiments/ablation/PROTOCOL.md` |
 | E7 | Planned components (Lean certification, SPARQL competency questions, ODRL policies) are in the model but inert until implemented, so the experiment measures them once they exist. | `architecture.yaml` | `obligation:architecture/planned_components_inert` |
+
+## Interface: live run dashboard (v0.5)
+
+| id | requirement | implemented by | verified by |
+|---|---|---|---|
+| V1 | Every run has a live, self-contained dashboard (no network) that shows the locked question, which stage and which check is running, the result of every gate per stage (stage script, contract, validator, Z3, OWL/SHACL, integrity), switched-off components, and on failure the reason, the unproved obligations or failing shapes, and the end of the stage log. | `framework/dashboard.R`<br>`framework/dashboard_template.html`<br>`run_pipeline.R` | `probe:dashboard_rendered`<br>`probe:dashboard_shows_failure` |
+| V2 | What the agent does is shown next to what the pipeline does - every tool call the guardrail hook sees is recorded (tool, target, allowed or blocked, never file contents) and appears in the run's activity, and outputs/index.html lists every run and recent agent activity. | `framework/guardrails/protect_paths.py`<br>`framework/guardrails/claude-code-settings.example.json`<br>`framework/dashboard.R` | `probe:hook_records_activity`<br>`probe:dashboard_rendered` |
+| V3 | The dashboard only observes - it decides nothing, a rendering error never stops a run, and it can be switched off (EPI_DASHBOARD=0) so it does not enter the ablation timings. | `run_pipeline.R`<br>`experiments/ablation/run_ablation.R` | `probe:dashboard_never_breaks_run` |
 

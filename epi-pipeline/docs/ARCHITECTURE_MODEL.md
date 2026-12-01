@@ -18,6 +18,7 @@ Stage gate (after every stage, in order): stage_run → contract_check → valid
 | **checkpoint**: Human checkpoints and hash-bound approvals | human | after_stage, resume | – | Q4 | – | active |
 | **package_stage**: FAIR package (RO-Crate 1.2) | record | final_stage | – | F1, F2, F3, F4, F5, F6, F8 | validator, z3, semantic | active |
 | **hook**: Tool-use guardrail hook (agent loop) | agent | agent_loop | – | A1 | – | active |
+| **dashboard**: Live run dashboard and agent activity log | observability | every_event, agent_loop | – | V1, V2, V3 | – | active |
 | **lean**: Lean certification of the data-free theorems (core.smt2) | logic | on_theory_change | – | Z6 | – | planned |
 | **sparql_cq**: SPARQL competency questions on the crate | semantics | final_stage | – | F5 | – | planned |
 | **odrl**: ODRL policies for data access and reuse | policy | final_stage | – | F8 | – | planned |
@@ -34,6 +35,7 @@ What each component checks:
 - **checkpoint** (reads checkpoint hashes, approval records): a named person reviewed exactly these artifacts.
 - **package_stage** (reads the whole run folder): (records) dataset, dictionary, materials, provenance, formal and semantic results.
 - **hook** (reads tool calls of an agent): writes to protected paths and human-only commands are blocked (a speed bump, not a lock).
+- **dashboard** (reads log.jsonl, manifest.json, run_status.json, validation, Z3 and semantic results, outputs/agent_activity.jsonl): nothing - it shows, for people, which stage and check are running, what passed or failed and why, and what the agent did (including blocked calls).
 - **lean** (reads framework/formal/theory/core.smt2): kernel-checked proofs of the decision-rule partition, claim licensing, duration and R lemmas.
 - **sparql_cq** (reads crate knowledge graph): stated questions a reuser asks (e.g. which inputs does the verdict depend on) are answerable.
 - **odrl** (reads spec fair block, crate): machine-readable licence, access conditions and purposes; withheld data consistent with policy.

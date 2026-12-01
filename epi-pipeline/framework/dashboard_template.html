@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+__REFRESH__
+<title>__TITLE__</title>
+<!-- epi-pipeline run dashboard. Rendered by framework/dashboard.R from the run folder; self-contained, no network. -->
+<style>
+  :root {
+    --bench: #eef2f1;
+    --panel: #ffffff;
+    --ink: #1e3a42;
+    --muted: #5b6f75;
+    --rule: #d3dcda;
+    --violet: #4b3b8f;      /* crystal violet: passed */
+    --safranin: #c23b5b;    /* safranin: failed */
+    --amber: #c98a12;       /* running */
+    --ring: #b3c0c2;
+    --serif: "Iowan Old Style", "Charter", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  html { background: var(--bench); color: var(--ink); }
+  body { margin: 0; font: 15px/1.5 var(--sans); }
+  a { color: var(--violet); }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 20px 24px 48px; }
+
+  /* top bar */
+  .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; color: var(--muted); font-size: 13px; }
+  .top .id { font-family: var(--mono); color: var(--ink); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 1px 10px 2px; border-radius: 999px; font-weight: 600; font-size: 13px; color: #fff; background: var(--muted); }
+  .pill.running { background: var(--amber); }
+  .pill.completed { background: var(--violet); }
+  .pill.failed, .pill.integrity_failure { background: var(--safranin); }
+  .pill.paused { background: var(--ink); }
+  .top .spacer { flex: 1; }
+
+  /* hero: the research question */
+  .question { margin: 18px 0 6px; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px 32px; align-items: start; }
+  .question.solo { display: block; max-width: 72ch; }
+  .question h1 { font: 600 34px/1.15 var(--serif); margin: 0 0 10px; letter-spacing: -0.01em; }
+  .question .full { font: 17px/1.6 var(--serif); margin: 0; }
+  .question .lock { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .peco { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 14px; margin: 6px 0 0; padding-left: 18px; border-left: 1px solid var(--rule); }
+  .peco div { display: contents; }
+  .peco dt { font-weight: 600; font-size: 13px; }
+  .peco dd { margin: 0; font-size: 13px; color: var(--muted); }
+
+  /* now line */
+  .now { display: flex; align-items: center; gap: 12px; margin: 22px 0 18px; padding: 12px 16px; background: var(--panel); border-left: 4px solid var(--amber); border-radius: 4px; font-size: 16px; }
+  .now.completed { border-left-color: var(--violet); }
+  .now.failed, .now.integrity_failure { border-left-color: var(--safranin); }
+  .now.paused { border-left-color: var(--ink); }
+  .now .detail { color: var(--muted); font-size: 13px; }
+  .now ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+
+  /* main: plate + details */
+  .main { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px; align-items: start; }
+  .main > * { min-width: 0; }
+  .plate-wrap { overflow-x: auto; }
+  .details { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain; }
+  .more { margin-top: 10px; }
+  .more button { font: inherit; font-size: 13px; padding: 3px 12px; border: 1px solid var(--rule); background: var(--panel); color: var(--ink); border-radius: 999px; cursor: pointer; }
+  .more button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+  .panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 16px 18px; }
+  .panel h2 { font: 600 17px/1.3 var(--sans); margin: 0 0 12px; }
+  .panel h3 { font: 600 14px/1.3 var(--sans); margin: 18px 0 6px; }
+
+  table.plate { width: 100%; border-collapse: separate; border-spacing: 0 2px; }
+  .plate th { font-weight: 500; font-size: 12px; color: var(--muted); text-align: center; padding: 0 4px 6px; vertical-align: bottom; }
+  .plate th.stagecol { text-align: left; }
+  .plate td { text-align: center; padding: 6px 4px; }
+  .plate tr.row { cursor: pointer; }
+  .plate tr.row td:first-child { border-radius: 6px 0 0 6px; }
+  .plate tr.row td:last-child { border-radius: 0 6px 6px 0; }
+  .plate tr.row:hover td { background: #f4f7f6; }
+  .plate tr.row.selected td { background: #ece9f6; }
+  .plate td.stage { text-align: left; white-space: nowrap; }
+  .plate td.stage button { all: unset; cursor: pointer; font-weight: 600; }
+  .plate td.stage button:focus-visible { outline: 2px solid var(--violet); outline-offset: 3px; border-radius: 3px; }
+  .plate td.stage .sub { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+  .plate td.secs { font-size: 12px; color: var(--muted); text-align: right; white-space: nowrap; }
+  .review { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 3px; border: 1px solid var(--ink); }
+  .review.ok { border-color: var(--violet); color: var(--violet); }
+
+  /* wells */
+  .well { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--ring); background: transparent; color: #fff; vertical-align: middle; }
+  .well svg { width: 14px; height: 14px; }
+  .well.passed { background: var(--violet); border-color: var(--violet); }
+  .well.failed { background: var(--safranin); border-color: var(--safranin); }
+  .well.running { border-color: var(--amber); position: relative; }
+  .well.running::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--amber); animation: pulse 1.2s ease-in-out infinite; }
+  .well.off { border-color: #c4ccce; background: repeating-linear-gradient(135deg, #dde3e4 0 3px, transparent 3px 6px); }
+  .well.na { border: none; width: 14px; height: 2px; border-radius: 1px; background: var(--rule); }
+  .well.not_reached { border-style: dotted; opacity: .55; }
+  .well.small { width: 16px; height: 16px; border-width: 2px; }
+  .well.small svg { width: 9px; height: 9px; }
+  @keyframes pulse { 0%, 100% { transform: scale(.55); opacity: .5; } 50% { transform: scale(1); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .well.running::after { animation: none; } }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: 12px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+  /* details */
+  .details .desc { color: var(--muted); font-size: 13px; margin: -6px 0 6px; }
+  ul.checks { list-style: none; margin: 0; padding: 0; }
+  ul.checks li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; padding: 5px 0; border-top: 1px solid #edf1f0; font-size: 13px; }
+  ul.checks li:first-child { border-top: none; }
+  ul.checks .cid { font-family: var(--mono); font-size: 12px; word-break: break-word; }
+  ul.checks .cdesc { color: var(--muted); }
+  ul.checks .cmeta { color: var(--muted); font-size: 12px; }
+  ul.checks .bad { color: var(--safranin); }
+  .outs { display: flex; flex-wrap: wrap; gap: 4px 12px; font-family: var(--mono); font-size: 12px; }
+  .outs .missing { color: var(--muted); text-decoration: line-through; }
+  pre.crash { background: #f7f0f2; border-left: 3px solid var(--safranin); padding: 8px 10px; font: 12px/1.45 var(--mono); white-space: pre-wrap; overflow-x: auto; }
+  .empty { color: var(--muted); font-size: 13px; }
+
+  /* activity */
+  .activity { margin-top: 20px; }
+  .activity .head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .activity .head h2 { margin-right: auto; }
+  .filter button { font: inherit; font-size: 13px; padding: 2px 10px; border: 1px solid var(--rule); background: var(--panel); color: var(--ink); border-radius: 999px; cursor: pointer; }
+  .filter button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .filter button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+  table.log { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .log td { padding: 5px 8px 5px 0; border-top: 1px solid #edf1f0; vertical-align: top; }
+  .log td.t { color: var(--muted); white-space: nowrap; width: 1%; font-variant-numeric: tabular-nums; }
+  .log td.who { white-space: nowrap; width: 1%; }
+  .who-tag { font-size: 12px; font-weight: 600; padding: 0 6px; border-radius: 3px; }
+  .who-tag.pipeline { background: #e7e3f3; color: var(--violet); }
+  .who-tag.agent { background: #f6ecd7; color: #7a5208; }
+  .log .blocked { color: var(--safranin); font-weight: 600; }
+  .log code { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+
+  .foot { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 12px; color: var(--muted); }
+  .chip { display: inline-flex; align-items: center; gap: 6px; margin-right: 10px; }
+  .foot code { font-family: var(--mono); }
+
+  /* index */
+  table.runs { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .runs th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 0 10px 6px 0; }
+  .runs td { padding: 7px 10px 7px 0; border-top: 1px solid #edf1f0; }
+  .bar { display: inline-block; width: 120px; height: 8px; border-radius: 4px; background: #e3e9e8; overflow: hidden; vertical-align: middle; }
+  .bar i { display: block; height: 100%; background: var(--violet); }
+
+  @media (max-width: 900px) {
+    .main { grid-template-columns: 1fr; }
+    .details { position: static; max-height: none; }
+    .question { grid-template-columns: 1fr; }
+    .peco { padding-left: 0; border-left: none; padding-top: 12px; border-top: 1px solid var(--rule); }
+    .question h1 { font-size: 27px; }
+    .plate th { font-size: 11px; }
+    .well { width: 22px; height: 22px; }
+  }
+  @media (max-width: 560px) {
+    .wrap { padding: 14px 14px 40px; }
+    .plate td { padding: 5px 2px; }
+    .plate th { padding: 0 2px 6px; }
+    .plate td.secs, .plate th.secs { display: none; }
+    .plate td.stage .sub { display: none; }
+    .well { width: 20px; height: 20px; }
+    .well svg { width: 11px; height: 11px; }
+    .panel { padding: 14px 12px; }
+    .log td.who { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+(function () {
+  "use strict";
+  var D = JSON.parse(document.getElementById("data").textContent);
+  var app = document.getElementById("app");
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]; }); }
+  function arr(x) { return x == null ? [] : (Array.isArray(x) ? x : [x]); }
+  function clock(t) { return t ? String(t).slice(11, 19) : ""; }
+  function dur(s) { s = Number(s) || 0; if (s < 60) return (Math.round(s * 10) / 10) + " s"; var m = Math.floor(s / 60); return m + " min " + Math.round(s - 60 * m) + " s"; }
+  var TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var CROSS = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  var STATE_TEXT = { passed: "passed", failed: "failed", running: "running now", pending: "waiting", not_reached: "not reached", off: "switched off", na: "not part of this stage" };
+  function well(state, small, label) {
+    var inner = state === "passed" ? TICK : state === "failed" ? CROSS : "";
+    return '<span class="well ' + state + (small ? " small" : "") + '" role="img" aria-label="' + esc(label || STATE_TEXT[state] || state) + '">' + inner + "</span>";
+  }
+  var STATUS_TEXT = { running: "Running", completed: "Completed", failed: "Stopped", integrity_failure: "Integrity failure", paused: "Waiting for review" };
+
+  if (D.index) { renderIndex(); return; }
+
+  var STEP_TEXT = { run: "is running its stage script", validator: "is being checked by its independent validator",
+                    z3: "is being checked by Z3: proving the stage's obligations", semantic: "is being checked against the ontology and SHACL shapes",
+                    between: "is between checks" };
+  var stages = arr(D.stages), gates = arr(D.gates);
+  function stageBy(n) { for (var i = 0; i < stages.length; i++) if (stages[i].name === n) return stages[i]; return null; }
+  function defaultStage() {
+    if (D.now && D.now.stage) return D.now.stage;
+    for (var i = 0; i < stages.length; i++) for (var g in stages[i].gates) if (stages[i].gates[g].state === "failed") return stages[i].name;
+    var last = stages[0] && stages[0].name;
+    stages.forEach(function (s) { if (s.done) last = s.name; });
+    return last;
+  }
+  var selected = decodeURIComponent((location.hash || "").slice(1)) || defaultStage();
+  if (!stageBy(selected)) selected = defaultStage();
+  var filter = "all", showAll = false, LIMIT = 40;
+
+  function header() {
+    var r = D.run;
+    return '<div class="top"><span class="pill ' + esc(r.status) + '">' + esc(STATUS_TEXT[r.status] || r.status) + "</span>" +
+      '<span class="id">' + esc(r.id) + "</span><span>" + (r.mode === "evaluation" ? "Evaluation run" : "Analysis") + "</span>" +
+      '<span class="spacer"></span><span>Started ' + esc(clock(r.started)) + "</span><span>" + (r.finished ? "Took " : "Running for ") + esc(dur(r.elapsed)) + "</span></div>";
+  }
+  function question() {
+    var q = D.question, peco = arr(q.peco).filter(function (p) { return p.text; });
+    var names = { population: "Population", exposure: "Exposure", comparator: "Comparator", outcome: "Outcome" };
+    return '<section class="question' + (peco.length ? "" : " solo") + '"><div><h1>' + esc(q.title || "Research question") + "</h1>" +
+      (q.text ? '<p class="full">' + esc(q.text) + "</p>" : "") +
+      '<div class="lock">' + (q.locked ? "Locked by the protocol stage before any data were processed." : "Not locked yet: the protocol stage fixes it before any data are processed.") +
+      (q.confidence ? " Confidence level " + esc(q.confidence) + "." : "") + "</div></div>" +
+      (peco.length ? '<dl class="peco">' + peco.map(function (p) { return "<div><dt>" + names[p.key] + "</dt><dd>" + esc(p.text) + "</dd></div>"; }).join("") + "</dl>" : "") +
+      "</section>";
+  }
+  function nowLine() {
+    var r = D.run, s = r.status, txt, more = "";
+    if (s === "running" && D.now) {
+      txt = "<strong>" + esc(D.now.stage) + "</strong> " + esc(STEP_TEXT[D.now.step] || D.now.step);
+      more = '<div class="detail">Since ' + esc(clock(D.now.since)) + ". This page refreshes every 2 seconds.</div>";
+    } else if (s === "running") { txt = "Starting the run"; }
+    else if (s === "completed") { txt = "All " + stages.length + " stages passed every check that ran."; more = '<div class="detail">The FAIR package is in <code>06_package/crate/</code>.</div>'; }
+    else if (s === "paused") { txt = esc(r.message || "Waiting for a human review."); more = '<div class="detail">A person approves in a terminal (see CHECKPOINT.md); then the run resumes.</div>'; }
+    else { txt = "<strong>" + esc(STATUS_TEXT[s] || s) + ":</strong> " + esc(r.message); }
+    var det = arr(r.details);
+    if (det.length && s !== "completed") more += "<ul>" + det.slice(0, 6).map(function (d) { return "<li>" + esc(d) + "</li>"; }).join("") + "</ul>";
+    var st = s === "running" ? "running" : s === "completed" ? "passed" : s === "paused" ? "pending" : "failed";
+    return '<div class="now ' + esc(s) + '" role="status">' + well(st, false, STATUS_TEXT[s]) + "<div>" + txt + more + "</div></div>";
+  }
+  function plate() {
+    var h = '<section class="panel" aria-labelledby="plate-h"><h2 id="plate-h">Stages and checks</h2><div class="plate-wrap"><table class="plate"><thead><tr><th class="stagecol" scope="col">Stage</th>' +
+      gates.map(function (g) { return '<th scope="col">' + esc(g.label) + "</th>"; }).join("") + '<th scope="col" class="secs"><span class="sr">Time</span></th></tr></thead><tbody>';
+    stages.forEach(function (s) {
+      var rv = s.checkpoint ? '<span class="review' + (s.approved ? " ok" : "") + '">' + (s.approved ? "reviewed" : "review") + "</span>" : "";
+      h += '<tr class="row' + (s.name === selected ? " selected" : "") + '" data-stage="' + esc(s.name) + '"><td class="stage"><button type="button" aria-pressed="' + (s.name === selected) + '">' +
+        esc(s.name) + "</button>" + rv + '<span class="sub">' + esc(s.skill) + "</span></td>" +
+        gates.map(function (g) { var x = s.gates[g.id] || { state: "pending" };
+          var lab = g.label + " for " + s.name + ": " + (STATE_TEXT[x.state] || x.state) + (x.seconds ? ", " + dur(x.seconds) : "");
+          return '<td title="' + esc(lab) + '">' + well(x.state, false, lab) + "</td>"; }).join("") +
+        '<td class="secs">' + (s.seconds ? esc(dur(s.seconds)) : "") + "</td></tr>";
+    });
+    h += "</tbody></table></div>" + '<div class="legend">' + ["passed", "failed", "running", "pending", "off", "not_reached"].map(function (k) { return "<span>" + well(k, true) + esc(STATE_TEXT[k]) + "</span>"; }).join("") + "</div></section>";
+    return h;
+  }
+  function checkList(items, kind) {
+    if (!items.length) return '<p class="empty">' + (kind === "z3" ? "No Z3 results yet." : kind === "sem" ? "No OWL/SHACL results yet." : "No validator results yet.") + "</p>";
+    return '<ul class="checks">' + items.map(function (c) {
+      var meta = kind === "z3" ? c.kind + ": expected " + c.expect + ", got " + c.got
+               : kind === "sem" ? c.focus + " focus node" + (c.focus === 1 ? "" : "s") + ", " + c.violations + " violation" + (c.violations === 1 ? "" : "s") + (c.warnings ? ", " + c.warnings + " warning" + (c.warnings === 1 ? "" : "s") : "") : "";
+      var desc = kind === "val" ? c.detail : c.description;
+      var msgs = kind === "sem" && !c.passed ? arr(c.messages).slice(0, 3).map(function (m) { return '<div class="bad">' + esc(m) + "</div>"; }).join("") : "";
+      return "<li>" + well(c.passed ? "passed" : "failed", true) + '<div><span class="cid">' + esc(c.id) + "</span>" +
+        (desc ? ' <span class="cdesc">' + esc(desc) + "</span>" : "") + (meta ? '<div class="cmeta">' + esc(meta) + "</div>" : "") + msgs + "</div></li>";
+    }).join("") + "</ul>";
+  }
+  function details() {
+    var s = stageBy(selected); if (!s) return "";
+    var g = s.gates, probs = [];
+    Object.keys(g).forEach(function (k) { arr(g[k].problems).forEach(function (p) { probs.push(p); }); });
+    var off = function (id) { return g[id] && g[id].state === "off"; };
+    return '<section class="panel details" aria-live="polite"><h2>' + esc(s.name) + "</h2>" + (s.description ? '<p class="desc">' + esc(s.description) + "</p>" : "") +
+      (probs.length ? '<h3>Problems</h3><ul class="checks">' + probs.slice(0, 12).map(function (p) { return "<li>" + well("failed", true) + '<div class="bad">' + esc(p) + "</div></li>"; }).join("") + "</ul>" : "") +
+      (arr(s.crash).length ? "<h3>End of the stage log</h3><pre class=\"crash\">" + esc(arr(s.crash).join("\n")) + "</pre>" : "") +
+      '<h3>Outputs</h3><div class="outs">' + arr(s.outputs).map(function (o) { return '<span class="' + (o.exists ? "" : "missing") + '">' + esc(s.dir + "/" + o.file) + "</span>"; }).join("") + "</div>" +
+      "<h3>Validator</h3>" + (off("validator") ? '<p class="empty">Switched off in this evaluation run.</p>' : checkList(arr(s.validation), "val")) +
+      "<h3>Z3 obligations</h3>" + (off("z3") ? '<p class="empty">Switched off in this evaluation run.</p>' : checkList(arr(s.formal), "z3")) +
+      (g.semantic && g.semantic.state !== "na" ? "<h3>OWL / SHACL</h3>" + (off("semantic") ? '<p class="empty">Switched off in this evaluation run.</p>' : checkList(arr(s.semantic), "sem")) : "") +
+      "</section>";
+  }
+  var GATE_NAME = { run: "stage script", validator: "validator", z3: "Z3", semantic: "OWL/SHACL checks" };
+  function eventText(e) {
+    var st = e.stage ? "<strong>" + esc(e.stage) + "</strong> " : "", p = arr(e.problems);
+    var ok = e.exit_code == null || Number(e.exit_code) === 0;
+    var t = e.seconds != null ? " (" + dur(e.seconds) + ")" : "";
+    switch (e.event) {
+      case "run_start": return "Run started" + (e.mode ? " in " + esc(e.mode) + " mode" : "");
+      case "resume": return "Run resumed after review";
+      case "step_start": return st + "started: " + esc(GATE_NAME[e.step] || e.step);
+      case "stage_run": return st + (ok ? "stage script finished" + t : '<span class="blocked">stage script crashed</span> (exit ' + esc(e.exit_code) + ")");
+      case "stage_contract": return st + (p.length ? '<span class="blocked">contract violated:</span> ' + esc(p.join("; ")) : "outputs match the contract");
+      case "stage_validate": return st + (p.length ? '<span class="blocked">validator found problems:</span> ' + esc(p.slice(0, 3).join("; ")) : "validator passed" + t);
+      case "stage_formal": return st + (p.length ? '<span class="blocked">Z3 failed:</span> ' + esc(p.slice(0, 3).join("; ")) : "Z3 discharged every obligation" + t);
+      case "stage_semantic": return st + (p.length ? '<span class="blocked">OWL/SHACL failed:</span> ' + esc(p.slice(0, 3).join("; ")) : "OWL/SHACL checks passed" + t);
+      case "stage_done": return st + "complete; outputs locked read-only";
+      case "checkpoint": return st + "paused for human review";
+      case "approval_verified": return st + "approval verified" + (e.approver ? " (" + esc(e.approver) + ")" : "");
+      case "run_end": return "Run ended: " + esc(STATUS_TEXT[e.status] || e.status) + (e.message ? ", " + esc(e.message) : "");
+      default: return st + esc(e.event);
+    }
+  }
+  function agentText(a) {
+    return esc(a.tool) + (a.target ? " <code>" + esc(a.target) + "</code>" : "") +
+      (a.decision === "blocked" ? ' <span class="blocked">blocked by the tool policy</span>' + (a.reason ? ": " + esc(a.reason) : "") : "");
+  }
+  function activity() {
+    var all = arr(D.timeline).filter(function (e) { return filter === "all" || e.who === filter; });
+    var rows = showAll ? all : all.slice(0, LIMIT);
+    var btn = function (k, l) { return '<button type="button" data-filter="' + k + '" aria-pressed="' + (filter === k) + '">' + l + "</button>"; };
+    return '<section class="panel activity" aria-labelledby="act-h"><div class="head"><h2 id="act-h">Activity</h2>' +
+      '<span class="filter" role="group" aria-label="Show">' + btn("all", "Everything") + btn("pipeline", "Pipeline") +
+      btn("agent", "Agent" + (D.agent_calls ? " (" + D.agent_calls + (D.agent_blocked ? ", " + D.agent_blocked + " blocked" : "") + ")" : "")) + "</span></div>" +
+      (rows.length ? '<table class="log"><tbody>' + rows.map(function (e) {
+        return '<tr><td class="t">' + esc(clock(e.time)) + '</td><td class="who"><span class="who-tag ' + e.who + '">' + (e.who === "agent" ? "Agent" : "Pipeline") + "</span></td><td>" +
+          (e.who === "agent" ? agentText(e) : eventText(e)) + "</td></tr>"; }).join("") + "</tbody></table>"
+        : '<p class="empty">' + (filter === "agent" ? "No agent activity recorded. The guardrail hook records tool calls when an agent drives the pipeline (framework/guardrails/)." : "Nothing logged yet.") + "</p>") +
+      (all.length > LIMIT ? '<div class="more"><button type="button" data-more>' + (showAll ? "Show the latest " + LIMIT : "Show all " + all.length + " entries") + "</button></div>" : "") +
+      "</section>";
+  }
+  function footer() {
+    var r = D.run;
+    return '<div class="foot"><div>' + arr(r.components).map(function (c) { return '<span class="chip">' + well(c.on ? "passed" : "off", true) + esc(c.id.replace("_", " ")) + "</span>"; }).join("") +
+      "</div><div>Run folder <code>" + esc(r.dir) + "</code></div>" + (r.solver ? "<div>" + esc(r.solver) + "</div>" : "") +
+      (r.git ? "<div>git <code>" + esc(r.git) + "</code></div>" : "") + "<div>Rendered " + esc(clock(D.generated)) + "</div></div>";
+  }
+  function render() {
+    app.innerHTML = header() + question() + nowLine() + '<div class="main">' + plate() + details() + "</div>" + activity() + footer();
+    app.querySelectorAll("tr.row").forEach(function (tr) {
+      tr.addEventListener("click", function () { selected = tr.getAttribute("data-stage"); history.replaceState(null, "", "#" + encodeURIComponent(selected)); render(); });
+    });
+    var more = app.querySelector("[data-more]");
+    if (more) more.addEventListener("click", function () { showAll = !showAll; render(); });
+    app.querySelectorAll("[data-filter]").forEach(function (b) {
+      b.addEventListener("click", function () { filter = b.getAttribute("data-filter"); try { sessionStorage.setItem("epi-filter", filter); } catch (e) {} render(); });
+    });
+  }
+  try { filter = sessionStorage.getItem("epi-filter") || "all"; } catch (e) {}
+  render();
+
+  function renderIndex() {
+    var runs = arr(D.runs);
+    var h = '<div class="top"><span>Run folder <code>' + esc(D.folder) + '</code></span><span class="spacer"></span><span>Rendered ' + esc(clock(D.generated)) + "</span></div>" +
+      '<section class="question solo"><h1>Runs</h1><p class="full">Every run in this folder, newest first. Open one to follow its stages, checks and the agent\'s actions.</p></section>' +
+      '<section class="panel"><table class="runs"><thead><tr><th>Status</th><th>Run</th><th>Mode</th><th>Stages done</th><th>Started</th><th>Note</th></tr></thead><tbody>' +
+      (runs.length ? runs.map(function (r) {
+        return '<tr><td><span class="pill ' + esc(r.status) + '">' + esc(STATUS_TEXT[r.status] || r.status) + "</span></td><td>" +
+          (r.has_dashboard ? '<a href="' + esc(r.link) + '">' + esc(r.id) + "</a>" : esc(r.id)) + "</td><td>" + esc(r.mode) + "</td><td>" +
+          '<span class="bar" role="img" aria-label="' + r.done + " of " + D.n_stages + ' stages"><i style="width:' + Math.round(100 * r.done / D.n_stages) + '%"></i></span> ' + r.done + "/" + D.n_stages +
+          "</td><td>" + esc(String(r.created).replace("T", " ").slice(0, 16)) + "</td><td>" + esc(r.message) + (arr(r.disabled).length ? " Switched off: " + esc(arr(r.disabled).join(", ")) + "." : "") + "</td></tr>";
+      }).join("") : '<tr><td colspan="6" class="empty">No runs yet. Start one with <code>Rscript run_pipeline.R specs/&lt;spec&gt;.yaml</code>.</td></tr>') +
+      "</tbody></table></section>";
+    var ag = arr(D.agent);
+    h += '<section class="panel activity"><div class="head"><h2>Recent agent activity</h2></div>' +
+      (ag.length ? '<table class="log"><tbody>' + ag.map(function (a) { return '<tr><td class="t">' + esc(String(a.time).replace("T", " ")) + '</td><td class="who"><span class="who-tag agent">Agent</span></td><td>' + agentText(a) + "</td></tr>"; }).join("") + "</tbody></table>"
+        : '<p class="empty">No agent activity recorded yet.</p>') + "</section>";
+    app.innerHTML = h;
+  }
+})();
+</script>
+</body>
+</html>

@@ -23,6 +23,7 @@ an **author-time fault experiment** that applies the same eight mutations to the
 ([`experiments/authoring/`](experiments/authoring/README.md), [§9](docs/ARCHITECTURE.md)). Pilot result: the
 run-time guards stopped a mutant only when an evaluation case reached its branch (9 of 30 runs with
 law-breaking mutants); the Bend checker refused all six law-breaking mutants in about 0.2 s each.
+Paper draft on the method: [`docs/PAPER.md`](docs/PAPER.md).
 Design: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The request, formalised and traced:
 [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md).
 

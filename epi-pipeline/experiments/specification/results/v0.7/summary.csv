@@ -1,0 +1,17 @@
+"variant","source","kind","task_correct","proof_v1","proof_v2","grid_v1","grid_v2","unit","random","e2e"
+"control","control","control",TRUE,TRUE,TRUE,TRUE,TRUE,TRUE,TRUE,"0/5"
+"lower_bound_inclusive","authoring","law_breaking",FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,"0/5"
+"upper_bound_inclusive","authoring","law_breaking",FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,"0/5"
+"drift_ignored","authoring","law_breaking",FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,"1/5"
+"week_starts_sunday","authoring","law_breaking",FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,"5/5"
+"age_upper_exclusive","authoring","law_breaking",FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,"0/5"
+"outbreak_claim_unlicensed","authoring","law_breaking",FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,"3/5"
+"branch_order_swapped","authoring","valid_alternative",TRUE,FALSE,TRUE,FALSE,TRUE,TRUE,TRUE,"0/5"
+"conjunction_commuted","authoring","valid_alternative",TRUE,TRUE,TRUE,TRUE,TRUE,TRUE,TRUE,"0/5"
+"age_any_known_in_range","specification","task_invalid",FALSE,FALSE,FALSE,TRUE,FALSE,FALSE,FALSE,NA
+"claims_up_down_swapped","specification","task_invalid",FALSE,TRUE,FALSE,TRUE,FALSE,FALSE,FALSE,NA
+"outbreak_up_on_declining","specification","task_invalid",FALSE,TRUE,FALSE,TRUE,FALSE,FALSE,FALSE,NA
+"unsure_reporting_swapped","specification","task_invalid",FALSE,TRUE,FALSE,TRUE,FALSE,FALSE,FALSE,NA
+"age_lower_bound_ignored","specification","task_invalid",FALSE,FALSE,FALSE,TRUE,FALSE,FALSE,FALSE,NA
+"is_pos_includes_zero","specification","task_invalid",FALSE,TRUE,FALSE,TRUE,FALSE,FALSE,FALSE,NA
+"age_conjunction_commuted","specification","valid_alternative",TRUE,TRUE,FALSE,TRUE,TRUE,TRUE,TRUE,NA

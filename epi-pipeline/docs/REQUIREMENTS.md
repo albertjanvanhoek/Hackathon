@@ -1,4 +1,4 @@
-# Requirements (v0.5)
+# Requirements (v0.6)
 
 Generated from `requirements.yaml` by `Rscript framework/check_requirements.R --render`. Do not edit by hand.
 
@@ -17,6 +17,10 @@ Generated from `requirements.yaml` by `Rscript framework/check_requirements.R --
 ## The request (1 Dec 2026)
 
 > Could you add an interface to the workflow? Thus an overview what the agent are doing when the workflow runs?
+
+## The request (5 Dec 2026)
+
+> (After a proposal to add a proof-checked Bend 2 core for the deterministic decision logic, author-time mutations of that logic in R and in Bend, and a bend_core component in the architecture model:) Yes Please add this. And please start writing a research paper on the method testing we are gearing up for.
 
 Traceability proved with Z3 (`framework/formal/theory/requirements.smt2`): every part of the request is covered; every requirement is implemented and verified.
 
@@ -104,4 +108,13 @@ Traceability proved with Z3 (`framework/formal/theory/requirements.smt2`): every
 | V1 | Every run has a live, self-contained dashboard (no network) that shows the locked question, which stage and which check is running, the result of every gate per stage (stage script, contract, validator, Z3, OWL/SHACL, integrity), switched-off components, and on failure the reason, the unproved obligations or failing shapes, and the end of the stage log. | `framework/dashboard.R`<br>`framework/dashboard_template.html`<br>`run_pipeline.R` | `probe:dashboard_rendered`<br>`probe:dashboard_shows_failure` |
 | V2 | What the agent does is shown next to what the pipeline does - every tool call the guardrail hook sees is recorded (tool, target, allowed or blocked, never file contents) and appears in the run's activity, and outputs/index.html lists every run and recent agent activity. | `framework/guardrails/protect_paths.py`<br>`framework/guardrails/claude-code-settings.example.json`<br>`framework/dashboard.R` | `probe:hook_records_activity`<br>`probe:dashboard_rendered` |
 | V3 | The dashboard only observes - it decides nothing, a rendering error never stops a run, and it can be switched off (EPI_DASHBOARD=0) so it does not enter the ablation timings. | `run_pipeline.R`<br>`experiments/ablation/run_ablation.R` | `probe:dashboard_never_breaks_run` |
+
+## Authoring: proof-checked core and author-time faults (v0.6)
+
+| id | requirement | implemented by | verified by |
+|---|---|---|---|
+| B1 | The decision rule, claim licensing, the ISO week start and the age-range rule of the population exist as one Bend 2 core whose laws restate the corresponding Z3 theorems and rules, and every law is proven (`bend PROOF.bend` prints ALL PROOFS CHECK). | `framework/bend/core.bend`<br>`framework/bend/LAWS.bend`<br>`framework/bend/PROOF.bend` | `script:experiments/authoring/run_authoring.R` |
+| B2 | An author-time fault corpus, written before the experiment, mutates the same logic in the R stage scripts and in the Bend core and states for each mutation whether it breaks a law (with a counterexample) or is equivalent. | `experiments/authoring/mutations.yaml` | `script:experiments/authoring/run_authoring.R` |
+| B3 | The experiment runs every mutation through the Bend proof checker (PROOF.bend unchanged) and through the pipeline on every evaluation case with every guard on, and reports acceptance, the guard that stopped each run, and undetected changes of the published conclusion. | `experiments/authoring/run_authoring.R`<br>`experiments/authoring/README.md` | `script:experiments/authoring/run_authoring.R` |
+| B4 | The Bend core is a component of the architecture model that acts when stage logic is written or edited, outside the run-time stage gate, so the run-time ablation is unchanged. | `architecture.yaml` | `obligation:architecture/active_components_guarantee_requirements`<br>`obligation:architecture/active_components_implemented`<br>`obligation:architecture/toggles_match_harness` |
 

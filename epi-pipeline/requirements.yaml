@@ -8,7 +8,7 @@
 # `Rscript framework/check_requirements.R` proves with Z3 (theory/requirements.smt2) that every
 # part of the request has requirements, and that every requirement is implemented and verified.
 # Changing this file is a team decision (it is protected for agents).
-version: "0.5"
+version: "0.6"
 
 request: >-
   Within this pipeline I would like to work with a formal research question (PECO) which is
@@ -33,6 +33,12 @@ request_architecture: >-
 request_interface: >-
   Could you add an interface to the workflow? Thus an overview what the agent are doing when the
   workflow runs?
+
+request_authoring: >-
+  (After a proposal to add a proof-checked Bend 2 core for the deterministic decision logic, author-time
+  mutations of that logic in R and in Bend, and a bend_core component in the architecture model:)
+  Yes Please add this. And please start writing a research paper on the method testing we are gearing
+  up for.
 
 requirements:
   # ---- formal research question (PECO) -----------------------------------------------------
@@ -275,3 +281,25 @@ requirements:
     text: The request is formalised as numbered requirements with implementation and verification, and coverage is proved mechanically with Z3.
     implemented_by: [requirements.yaml, framework/check_requirements.R, framework/formal/theory/requirements.smt2, docs/REQUIREMENTS.md]
     verified_by: [obligation:requirements/every_request_part_covered, obligation:requirements/every_requirement_implemented, obligation:requirements/every_requirement_verified, probe:requirements_trace_detects_gap]
+
+  # ---- authoring: proof-checked core and author-time faults (v0.6) ------------------------------------------
+  - id: B1
+    group: authoring
+    text: The decision rule, claim licensing, the ISO week start and the age-range rule of the population exist as one Bend 2 core whose laws restate the corresponding Z3 theorems and rules, and every law is proven (`bend PROOF.bend` prints ALL PROOFS CHECK).
+    implemented_by: [framework/bend/core.bend, framework/bend/LAWS.bend, framework/bend/PROOF.bend]
+    verified_by: [script:experiments/authoring/run_authoring.R]
+  - id: B2
+    group: authoring
+    text: An author-time fault corpus, written before the experiment, mutates the same logic in the R stage scripts and in the Bend core and states for each mutation whether it breaks a law (with a counterexample) or is equivalent.
+    implemented_by: [experiments/authoring/mutations.yaml]
+    verified_by: [script:experiments/authoring/run_authoring.R]
+  - id: B3
+    group: authoring
+    text: The experiment runs every mutation through the Bend proof checker (PROOF.bend unchanged) and through the pipeline on every evaluation case with every guard on, and reports acceptance, the guard that stopped each run, and undetected changes of the published conclusion.
+    implemented_by: [experiments/authoring/run_authoring.R, experiments/authoring/README.md]
+    verified_by: [script:experiments/authoring/run_authoring.R]
+  - id: B4
+    group: authoring
+    text: The Bend core is a component of the architecture model that acts when stage logic is written or edited, outside the run-time stage gate, so the run-time ablation is unchanged.
+    implemented_by: [architecture.yaml]
+    verified_by: [obligation:architecture/active_components_guarantee_requirements, obligation:architecture/active_components_implemented, obligation:architecture/toggles_match_harness]

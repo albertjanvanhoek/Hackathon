@@ -19,6 +19,7 @@ Stage gate (after every stage, in order): stage_run → contract_check → valid
 | **package_stage**: FAIR package (RO-Crate 1.2) | record | final_stage | – | F1, F2, F3, F4, F5, F6, F8 | validator, z3, semantic | active |
 | **hook**: Tool-use guardrail hook (agent loop) | agent | agent_loop | – | A1 | – | active |
 | **dashboard**: Live run dashboard and agent activity log | observability | every_event, agent_loop | – | V1, V2, V3 | – | active |
+| **bend_core**: Proof-checked Bend 2 core of the decision logic (v0.6) | logic | on_code_change | – | B1, B4 | – | active |
 | **lean**: Lean certification of the data-free theorems (core.smt2) | logic | on_theory_change | – | Z6 | – | planned |
 | **sparql_cq**: SPARQL competency questions on the crate | semantics | final_stage | – | F5 | – | planned |
 | **odrl**: ODRL policies for data access and reuse | policy | final_stage | – | F8 | – | planned |
@@ -36,6 +37,7 @@ What each component checks:
 - **package_stage** (reads the whole run folder): (records) dataset, dictionary, materials, provenance, formal and semantic results.
 - **hook** (reads tool calls of an agent): writes to protected paths and human-only commands are blocked (a speed bump, not a lock).
 - **dashboard** (reads log.jsonl, manifest.json, run_status.json, validation, Z3 and semantic results, outputs/agent_activity.jsonl): nothing - it shows, for people, which stage and check are running, what passed or failed and why, and what the agent did (including blocked calls).
+- **bend_core** (reads framework/bend/core.bend, framework/bend/LAWS.bend, framework/bend/PROOF.bend): the decision rule, claim licensing, ISO week start and age-range rule satisfy their laws for every input; an edit whose proof does not check is refused.
 - **lean** (reads framework/formal/theory/core.smt2): kernel-checked proofs of the decision-rule partition, claim licensing, duration and R lemmas.
 - **sparql_cq** (reads crate knowledge graph): stated questions a reuser asks (e.g. which inputs does the verdict depend on) are answerable.
 - **odrl** (reads spec fair block, crate): machine-readable licence, access conditions and purposes; withheld data consistent with policy.

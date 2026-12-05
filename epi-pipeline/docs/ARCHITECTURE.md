@@ -1,4 +1,4 @@
-# Architecture v0.5: a formal question, Z3 from start to finish, FAIR by design, OWL/SHACL beside Z3, the architecture as data, and a live dashboard
+# Architecture v0.6: a formal question, Z3 from start to finish, FAIR by design, OWL/SHACL beside Z3, the architecture as data, and a live dashboard
 
 *Written before the implementation (26 Nov 2026) and updated where the implementation refined it.*
 
@@ -277,3 +277,36 @@ files. Now every logged event re-renders `<run_dir>/dashboard.html` (`framework/
   not copied into the crate). A rendering error is caught and never stops a run
   (`dashboard_never_breaks_run`); `EPI_DASHBOARD=0` switches it off, which the ablation runner does
   so rendering does not enter the timings (`--dashboards` keeps it on).
+
+## 9. v0.6: a proof-checked core and author-time faults
+
+*Added 5 Dec 2026.* Every guard so far acts **while a run happens**, on that run's outputs. The ablation's
+faults are of the same kind: code appended to a stage script corrupts what the stage just computed. An agent
+that writes or improves a skill makes a different kind of mistake: it edits the logic, and the edit is wrong
+only for some inputs. A run-time guard sees such a fault only if some run reaches the edited branch.
+
+**The Bend core** (`framework/bend/`, Bend 2 from bendlang/bend) writes the deterministic decision logic once:
+
+| Function | Restates | Laws (`LAWS.bend`) |
+|---|---|---|
+| `verdict_of(drift, lo, hi)` | `verdict_of` in `core.smt2` | drift overrides; growing iff lo > 0; declining iff hi < 0 and not lo > 0; uncertain iff the interval includes 0 (`protocol.smt2` `verdict_rule_partition`) |
+| `licensed(claim, verdict, asc)` | `licensed_*` in `core.smt2` | one primary claim per verdict; outbreak claims need the ascertainment assumption |
+| `first_week_days(weekday)` | `monday` in `core.smt2` | the first week of a series ends on Sunday (ISO weeks) |
+| `in_age(rule, age)` | `pop_age` in `peco.smt2` | unknown age is outside a range; no range includes everyone; both bounds inclusive |
+
+Interval bounds enter as signs (`Neg`, `Zer`, `Pos`): Bend 2 has no real numbers, so the fit, durations and R
+stay with Z3 and the validators. `PROOF.bend` proves every law by case analysis and two lemmas on `Nat`;
+`bend PROOF.bend` prints ALL PROOFS CHECK in about 0.2 s. The core does not run in the pipeline yet: the R
+scripts still execute. It is in the architecture model as `bend_core`, acting `on_code_change`, outside the
+run-time stage gate, so the run-time ablation is unchanged.
+
+**The experiment** (`experiments/authoring/`): eight mutations, written before the run, each applied to the
+R script (pipeline run on the five evaluation cases, every guard on) and to `core.bend` (proof checker,
+`PROOF.bend` unchanged). Six break a law (counterexample stated), two are equivalent on valid inputs.
+Results (`results/v0.6-pilot/`): the run-time guards stopped a mutant only in the cases that reach its
+branch (9 of 30 runs with law-breaking mutants, all by the validator); the checker refused all six
+law-breaking mutants at the law that states the broken rule, accepted one equivalent mutant, and refused
+the other because the laws also cover intervals with lo > 0 > hi, which the pipeline never produces.
+
+**Limits.** The laws are only as precise as their wording; a refused edit may have a different proof; the
+proven kernel check (`bend PROOF.bend --verdict`) was not run; CI does not yet install Bend.

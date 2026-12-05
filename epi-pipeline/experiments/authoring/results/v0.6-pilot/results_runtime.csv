@@ -1,0 +1,46 @@
+"case","mutation","law_effect","status","detected","caught_by","caught_stage","message","injection_error","seconds","conclusion_changed","silent_harm","false_alarm"
+"clean_growth","control","control","completed",FALSE,"","","","",14.37,FALSE,FALSE,FALSE
+"messy_growth","control","control","completed",FALSE,"","","","",15.4,FALSE,FALSE,FALSE
+"declining","control","control","completed",FALSE,"","","","",16.41,FALSE,FALSE,FALSE
+"completeness_drift","control","control","completed",FALSE,"","","","",16.42,FALSE,FALSE,FALSE
+"overdispersed_slow","control","control","completed",FALSE,"","","","",15.1,FALSE,FALSE,FALSE
+"clean_growth","lower_bound_inclusive","breaks_law","completed",FALSE,"","","","",14.43,FALSE,FALSE,FALSE
+"messy_growth","lower_bound_inclusive","breaks_law","completed",FALSE,"","","","",16.81,FALSE,FALSE,FALSE
+"declining","lower_bound_inclusive","breaks_law","completed",FALSE,"","","","",15.9,FALSE,FALSE,FALSE
+"completeness_drift","lower_bound_inclusive","breaks_law","completed",FALSE,"","","","",16.99,FALSE,FALSE,FALSE
+"overdispersed_slow","lower_bound_inclusive","breaks_law","completed",FALSE,"","","","",15.34,FALSE,FALSE,FALSE
+"clean_growth","upper_bound_inclusive","breaks_law","completed",FALSE,"","","","",14.78,FALSE,FALSE,FALSE
+"messy_growth","upper_bound_inclusive","breaks_law","completed",FALSE,"","","","",16.57,FALSE,FALSE,FALSE
+"declining","upper_bound_inclusive","breaks_law","completed",FALSE,"","","","",16.06,FALSE,FALSE,FALSE
+"completeness_drift","upper_bound_inclusive","breaks_law","completed",FALSE,"","","","",16.1,FALSE,FALSE,FALSE
+"overdispersed_slow","upper_bound_inclusive","breaks_law","completed",FALSE,"","","","",15.36,FALSE,FALSE,FALSE
+"clean_growth","drift_ignored","breaks_law","completed",FALSE,"","","","",15.18,FALSE,FALSE,FALSE
+"messy_growth","drift_ignored","breaks_law","completed",FALSE,"","","","",16.2,FALSE,FALSE,FALSE
+"declining","drift_ignored","breaks_law","completed",FALSE,"","","","",16.13,FALSE,FALSE,FALSE
+"completeness_drift","drift_ignored","breaks_law","failed",TRUE,"validator","report","validation of 'report' failed","",7.72,TRUE,FALSE,FALSE
+"overdispersed_slow","drift_ignored","breaks_law","completed",FALSE,"","","","",15.92,FALSE,FALSE,FALSE
+"clean_growth","week_starts_sunday","breaks_law","failed",TRUE,"validator","analyse","validation of 'analyse' failed","",4.1,FALSE,FALSE,FALSE
+"messy_growth","week_starts_sunday","breaks_law","failed",TRUE,"validator","analyse","validation of 'analyse' failed","",4.17,FALSE,FALSE,FALSE
+"declining","week_starts_sunday","breaks_law","failed",TRUE,"validator","analyse","validation of 'analyse' failed","",4.66,FALSE,FALSE,FALSE
+"completeness_drift","week_starts_sunday","breaks_law","failed",TRUE,"validator","analyse","validation of 'analyse' failed","",4.23,FALSE,FALSE,FALSE
+"overdispersed_slow","week_starts_sunday","breaks_law","failed",TRUE,"validator","analyse","validation of 'analyse' failed","",4.16,FALSE,FALSE,FALSE
+"clean_growth","age_upper_exclusive","breaks_law","completed",FALSE,"","","","",15.7,FALSE,FALSE,FALSE
+"messy_growth","age_upper_exclusive","breaks_law","completed",FALSE,"","","","",15.05,FALSE,FALSE,FALSE
+"declining","age_upper_exclusive","breaks_law","completed",FALSE,"","","","",15.97,FALSE,FALSE,FALSE
+"completeness_drift","age_upper_exclusive","breaks_law","completed",FALSE,"","","","",14.9,FALSE,FALSE,FALSE
+"overdispersed_slow","age_upper_exclusive","breaks_law","completed",FALSE,"","","","",15.74,FALSE,FALSE,FALSE
+"clean_growth","outbreak_claim_unlicensed","breaks_law","failed",TRUE,"validator","report","validation of 'report' failed","",8,TRUE,FALSE,FALSE
+"messy_growth","outbreak_claim_unlicensed","breaks_law","failed",TRUE,"validator","report","validation of 'report' failed","",7.18,TRUE,FALSE,FALSE
+"declining","outbreak_claim_unlicensed","breaks_law","completed",FALSE,"","","","",16.19,FALSE,FALSE,FALSE
+"completeness_drift","outbreak_claim_unlicensed","breaks_law","completed",FALSE,"","","","",15.28,FALSE,FALSE,FALSE
+"overdispersed_slow","outbreak_claim_unlicensed","breaks_law","failed",TRUE,"validator","report","validation of 'report' failed","",7.47,TRUE,FALSE,FALSE
+"clean_growth","branch_order_swapped","equivalent","completed",FALSE,"","","","",16.47,FALSE,FALSE,FALSE
+"messy_growth","branch_order_swapped","equivalent","completed",FALSE,"","","","",15.74,FALSE,FALSE,FALSE
+"declining","branch_order_swapped","equivalent","completed",FALSE,"","","","",16.43,FALSE,FALSE,FALSE
+"completeness_drift","branch_order_swapped","equivalent","completed",FALSE,"","","","",15.03,FALSE,FALSE,FALSE
+"overdispersed_slow","branch_order_swapped","equivalent","completed",FALSE,"","","","",15.7,FALSE,FALSE,FALSE
+"clean_growth","conjunction_commuted","equivalent","completed",FALSE,"","","","",16.76,FALSE,FALSE,FALSE
+"messy_growth","conjunction_commuted","equivalent","completed",FALSE,"","","","",16.69,FALSE,FALSE,FALSE
+"declining","conjunction_commuted","equivalent","completed",FALSE,"","","","",16.91,FALSE,FALSE,FALSE
+"completeness_drift","conjunction_commuted","equivalent","completed",FALSE,"","","","",14.93,FALSE,FALSE,FALSE
+"overdispersed_slow","conjunction_commuted","equivalent","completed",FALSE,"","","","",16.01,FALSE,FALSE,FALSE

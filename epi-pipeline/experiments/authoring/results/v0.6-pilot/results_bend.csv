@@ -1,0 +1,10 @@
+"mutation","law_effect","accepted","refused_at","failure","injection_error","seconds"
+"control","control",TRUE,"","","",0.22
+"lower_bound_inclusive","breaks_law",FALSE,"Laws.growing_iff_lower_positive","proof step does not check: expected True{} / observed False{}","",0.17
+"upper_bound_inclusive","breaks_law",FALSE,"Laws.declining_iff_upper_negative","proof step does not check: expected True{} / observed False{}","",0.18
+"drift_ignored","breaks_law",FALSE,"Laws.drift_overrides","proof step does not check: expected Core.pick(Core.Z.is_pos(lo), Core.Z.is_neg(hi)) / observed Core.UncertainObservation{}","",0.21
+"week_starts_sunday","breaks_law",FALSE,"Laws.first_week_ends_on_sunday","proof step does not check: expected 6n / observed 7n","",0.21
+"age_upper_exclusive","breaks_law",FALSE,"Laws.range_bounds_inclusive","proof step does not check: expected {Bool.and(Cmp.is_le(Nat.cmp(a, a)), Cmp.is_lt(Nat.cmp(a, a))) == True{} : Bool} / observed {Bool.and(Cmp.is_le(Nat.cmp(a, a)), Cmp.is_le(Nat.cmp(a, a))) == True{} : Bool}","",0.18
+"outbreak_claim_unlicensed","breaks_law",FALSE,"Laws.outbreak_up_needs_ascertainment","proof step does not check: expected True{} / observed False{}","",0.18
+"branch_order_swapped","equivalent",FALSE,"Laws.growing_iff_lower_positive","proof step does not check: expected False{} / observed True{}","",0.19
+"conjunction_commuted","equivalent",TRUE,"","","",0.2

@@ -1,4 +1,4 @@
-# epi-pipeline v0.5 — a framework for agent-run outbreak analysis
+# epi-pipeline v0.6 — a framework for agent-run outbreak analysis
 
 An end-to-end pipeline from a raw linelist to a report and a FAIR package, built from SKILL.md
 files with deterministic R scripts, driven by a harness that decides — independently of the
@@ -17,6 +17,12 @@ classified fault corpus, measuring detection, silent harm, false alarms and time
 works offline, refreshes itself while the run is going) showing the locked question, a stage × check
 plate (stage script, contract, validator, Z3, OWL/SHACL, integrity), the reason for any stop, and the
 agent's tool calls next to the pipeline's events; `outputs/index.html` lists all runs ([§8](docs/ARCHITECTURE.md)).
+**v0.6** (5 Dec 2026) adds a **proof-checked Bend 2 core** of the decision logic (`framework/bend/`: the
+verdict rule, claim licensing, ISO week start and age-range rule, with laws restating the Z3 theorems) and
+an **author-time fault experiment** that applies the same eight mutations to the R scripts and to the core
+([`experiments/authoring/`](experiments/authoring/README.md), [§9](docs/ARCHITECTURE.md)). Pilot result: the
+run-time guards stopped a mutant only when an evaluation case reached its branch (9 of 30 runs with
+law-breaking mutants); the Bend checker refused all six law-breaking mutants in about 0.2 s each.
 Design: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The request, formalised and traced:
 [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md).
 
@@ -70,6 +76,7 @@ Rscript framework/check_architecture.R                # Z3: the architecture mod
 Rscript tests/run_adversarial.R                       # 69 probes
 Rscript framework/dashboard.R --latest                # (re)render the dashboard of the latest run; --index for all runs
 Rscript experiments/ablation/run_ablation.R --design=loo   # switch components off, inject faults, measure
+BEND_MAIN=<bend checkout>/bend2/main.ts Rscript experiments/authoring/run_authoring.R   # author-time faults: Bend core vs run-time guards
 Rscript evals/score.R                                 # scoreboard vs accepted baseline
 Rscript evals/calibration.R                           # bias / coverage over 200 seeds per scenario
 
@@ -224,6 +231,8 @@ through the new harness and now gives `uncertain_observation`.
 | `dictionary.yaml` | variable definitions for every contract table |
 | `architecture.yaml` | the architecture as data: components, toggles, guarantees, audits (rendered in `docs/ARCHITECTURE_MODEL.md`) |
 | `experiments/ablation/` | protocol, fault corpus, runner, results of the component ablation |
+| `framework/bend/` | the Bend 2 core of the decision logic: `core.bend`, `LAWS.bend`, `PROOF.bend` (v0.6) |
+| `experiments/authoring/` | author-time mutations (R and Bend), runner, results (v0.6) |
 | `requirements.yaml` | the v0.2, v0.3 and v0.4 requests as traced requirements (rendered in `docs/REQUIREMENTS.md`) |
 | `run_pipeline.R` | harness |
 | `framework/` | lib, validator helper, approve, lint, requirements check, skill standard and template, tool policy, guardrails |

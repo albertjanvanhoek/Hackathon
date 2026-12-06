@@ -1,4 +1,4 @@
-# Architecture v0.6: a formal question, Z3 from start to finish, FAIR by design, OWL/SHACL beside Z3, the architecture as data, and a live dashboard
+# Architecture v0.7: a formal question, Z3 from start to finish, FAIR by design, OWL/SHACL beside Z3, the architecture as data, and a live dashboard
 
 *Written before the implementation (26 Nov 2026) and updated where the implementation refined it.*
 
@@ -310,3 +310,33 @@ the other because the laws also cover intervals with lo > 0 > hi, which the pipe
 
 **Limits.** The laws are only as precise as their wording; a refused edit may have a different proof; the
 proven kernel check (`bend PROOF.bend --verdict`) was not run; CI does not yet install Bend.
+
+## 10. v0.7: specification adequacy and testing comparators
+
+*Added 6 Dec 2026, after a methodological review of the paper.* The review showed two implementations that
+satisfy `LAWS.bend` but are wrong for the task (every known age admitted to every age range; increase and
+decrease claims swapped). A checked proof relates code to a law; it says nothing about whether the law says
+what the task means.
+
+**Strengthened laws.** `spec.bend` defines the intended predicates independently of `core.bend`, so a law can
+no longer change meaning when a helper in the code changes. `LAWS_v2.bend` states the verdict laws on valid
+intervals (lo ≤ hi) instead of every pair of bounds, ties each claim to its verdict for both values of the
+ascertainment flag, states age membership for every range (a reversed range admits nobody), and adds witness
+laws that every verdict occurs. `PROOF_v2.bend` splits every proof on all constructors, so benign rewrites
+that compute the same values keep their proofs where possible.
+
+**Experiment** (`experiments/specification/`, exploratory): 15 variants of the core (the eight author-time
+mutations, six task-invalid variants and one valid alternative) through six arms on the same core: both proof
+sets, a bounded exhaustive check of both law sets, 29 targeted unit tests and 100 seeded random inputs per
+v0.7 law. Results (`results/v0.7`): the v0.6 laws admitted 6 of 12 task-invalid variants (4 also with their
+proofs accepted); the v0.7 laws admitted none; unit and random tests caught all 12 too; one valid alternative
+satisfies the v0.7 laws but needs a new proof. On this small, finite core, well-chosen tests matched the
+proofs; the gain came from stating the requirements completely.
+
+**Agent study.** `experiments/agent/PROTOCOL.md` drafts the controlled comparison the paper's broader claim
+needs (arms: baseline, structured specification, executable checks, diagnostic feedback), with open decisions
+marked.
+
+**Still open.** `--verdict` (needs Lean 4.34.0) was not run; the Bend core is still not called by the
+pipeline; the architecture checks establish toggle agreement, file existence, references and the declared
+audit relations, not that each guard runs where declared.

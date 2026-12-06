@@ -1,4 +1,4 @@
-# epi-pipeline v0.6 — a framework for agent-run outbreak analysis
+# epi-pipeline v0.7 — a framework for agent-run outbreak analysis
 
 An end-to-end pipeline from a raw linelist to a report and a FAIR package, built from SKILL.md
 files with deterministic R scripts, driven by a harness that decides — independently of the
@@ -23,7 +23,13 @@ an **author-time fault experiment** that applies the same eight mutations to the
 ([`experiments/authoring/`](experiments/authoring/README.md), [§9](docs/ARCHITECTURE.md)). Pilot result: the
 run-time guards stopped a mutant only when an evaluation case reached its branch (9 of 30 runs with
 law-breaking mutants); the Bend checker refused all six law-breaking mutants in about 0.2 s each.
-Paper draft on the method: [`docs/PAPER.md`](docs/PAPER.md).
+**v0.7** (6 Dec 2026), after a methodological review: **strengthened laws** (`framework/bend/spec.bend`,
+`LAWS_v2.bend`, `PROOF_v2.bend`: independent predicates, valid-interval domain, every claim tied to its
+verdict, full age ranges, witnesses), a **specification-adequacy and testing-comparator experiment**
+([`experiments/specification/`](experiments/specification/README.md)) and a draft **agent-study protocol**
+([`experiments/agent/PROTOCOL.md`](experiments/agent/PROTOCOL.md)). Result: the v0.6 laws admitted 6 of 12
+task-invalid variants; the v0.7 laws admitted none, and so did 29 targeted unit tests and seeded random tests.
+Paper draft on the method (feasibility study): [`docs/PAPER.md`](docs/PAPER.md).
 Design: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The request, formalised and traced:
 [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md).
 
@@ -234,6 +240,8 @@ through the new harness and now gives `uncertain_observation`.
 | `experiments/ablation/` | protocol, fault corpus, runner, results of the component ablation |
 | `framework/bend/` | the Bend 2 core of the decision logic: `core.bend`, `LAWS.bend`, `PROOF.bend` (v0.6) |
 | `experiments/authoring/` | author-time mutations (R and Bend), runner, results (v0.6) |
+| `experiments/specification/` | task-invalid and valid variants, unit tests, property functions, comparator runner, results (v0.7) |
+| `experiments/agent/` | draft protocol of the controlled agent study (v0.7) |
 | `requirements.yaml` | the v0.2, v0.3 and v0.4 requests as traced requirements (rendered in `docs/REQUIREMENTS.md`) |
 | `run_pipeline.R` | harness |
 | `framework/` | lib, validator helper, approve, lint, requirements check, skill standard and template, tool policy, guardrails |

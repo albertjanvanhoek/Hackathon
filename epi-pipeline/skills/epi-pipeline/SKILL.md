@@ -72,3 +72,32 @@ tell the human, do not try to work around it. Stage-by-stage, what Z3 proves is 
 5. New kind of data problem found? Propose a planted error for `evals/simulate.R` and a
    probe for `tests/adversarial/probes.R` so it is measured from now on.
 6. Only a human promotes a new baseline (`evals/score.R --promote --by "Name"`).
+
+## Mode 3: handle review notes from the dashboard
+
+The human can also follow runs in the review dashboard (`Rscript dashboard/start.R`,
+http://127.0.0.1:8787: runs with every guard step, the PECO question and hypothesis, Z3 and
+OWL/SHACL results, evaluations, skills, the knowledge ledger) and leave notes on a run, a stage,
+a check or a skill. Notes are files in `feedback/notes/`; read and answer them with
+`dashboard/notes.R`. When asked to "handle the dashboard notes":
+
+1. `Rscript dashboard/notes.R list`. For each note, `Rscript dashboard/notes.R start <id>`,
+   then read what it points at: the run folder (`log.jsonl`, `run_status.json`, the stage's
+   `validation.json`, `formal/<stage>.json`, `semantic/<stage>.json`, outputs and logs), the skill files.
+2. Decide where the fix belongs, smallest first:
+   - **the spec** (PECO question, column mapping, date formats, reference lists, cutoff, generation
+     interval): change `specs/<id>.yaml` and start a new run. A request to draft a spec is Mode 1, step 1–2.
+     A **hypothesis** is the human's: write it into the spec only in their words, before the data are
+     seen; never derive one from the data or an earlier result of the same data (that is post hoc).
+     A revision follows the ledger rules (`revises`, `accounts_for`; docs/ARCHITECTURE.md §11).
+   - **a stage's `run.R` and its `SKILL.md`**: Mode 2, on a branch, one change at a time; rerun the
+     Mode 2 commands and `evals/score.R --label="note <id>: …"`.
+   - **validators, contracts, dictionary, theories, `framework/`, tests, evaluation truth, `knowledge/`**:
+     you cannot change these; write a concrete proposal in the note's response and leave it `open`.
+   - **the data itself** looks wrong: never edit `data/raw/`; say what you found.
+3. Resolve each note: `Rscript dashboard/notes.R resolve <id> --status done --response "what
+   changed, which evaluation result, which new run to look at" --files a,b`. Use `wontfix`
+   with the reason when you disagree. Results are quoted from `results.json`, as in Mode 1.
+4. Report in chat: per note one line (what changed, evaluation before → after, new run id).
+   Changing any file under `skills/` or `framework/` invalidates runs that are paused at a
+   checkpoint (the code digest changes); start a new run for the human to review.

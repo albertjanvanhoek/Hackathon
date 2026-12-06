@@ -4,7 +4,57 @@
 
 suppressPackageStartupMessages({ library(yaml); library(jsonlite) })
 
-md5 <- function(p) unname(tools::md5sum(p))
+# ---- platform (Windows) -------------------------------------------------------
+# Child processes use the same R ("Rscript ..."), also when R is not on PATH. On Windows,
+# winget's command aliases (z3) and Git's Unix tools (sha256sum) are added at the end of PATH.
+IS_WINDOWS <- .Platform$OS.type == "windows"
+local({
+  la <- Sys.getenv("LOCALAPPDATA")
+  tail_dirs <- if (IS_WINDOWS) c(file.path(la, "Microsoft", "WinGet", "Links"),
+                                 Sys.glob(file.path(la, "Microsoft", "WinGet", "Packages", "Microsoft.Z3_*", "*", "bin")),
+                                 file.path(Sys.getenv("ProgramFiles"), "Git", "usr", "bin")) else character()
+  tail_dirs <- tail_dirs[nzchar(tail_dirs) & dir.exists(tail_dirs)]
+  Sys.setenv(PATH = paste(c(R.home("bin"), Sys.getenv("PATH"), tail_dirs), collapse = .Platform$path.sep))
+})
+# system2 with environment variables "NAME=value": system2's own env= does not work on
+# Windows, so they are set in this process for the call and restored afterwards.
+system2_env <- function(command, args = character(), ..., env = character()) {
+  if (!length(env)) return(system2(command, args, ...))
+  nm <- sub("=.*$", "", env); val <- sub("^[^=]*=", "", env)
+  old <- Sys.getenv(nm, unset = NA, names = TRUE)
+  do.call(Sys.setenv, as.list(setNames(val, nm)))
+  on.exit(for (n in nm) if (is.na(old[[n]])) Sys.unsetenv(n) else do.call(Sys.setenv, setNames(list(old[[n]]), n)))
+  system2(command, args, ...)
+}
+
+# ---- human terminal (approvals, baseline promotion) -------------------------
+# Unix: the controlling terminal /dev/tty (agent shells normally have none). Windows: the
+# console (CONIN$/CONOUT$), only when standard input is a console and not redirected; agent
+# shells run commands with redirected input and are refused. A practical barrier, not authentication.
+stdin_is_console <- function() {
+  out <- tryCatch(suppressWarnings(system2("powershell", c("-NoProfile", "-NonInteractive", "-Command",
+                                                           "[Console]::IsInputRedirected"), stdout = TRUE, stderr = FALSE)),
+                  error = function(e) character())
+  identical(trimws(out[1]), "False")
+}
+human_terminal <- function() {
+  open1 <- function(p, mode) tryCatch(file(p, open = mode), error = function(e) NULL, warning = function(w) NULL)
+  if (!IS_WINDOWS) { con <- open1("/dev/tty", "r+"); return(if (is.null(con)) NULL else list(input = con, output = con)) }
+  if (!stdin_is_console()) return(NULL)
+  i <- open1("CONIN$", "r"); o <- open1("CONOUT$", "w")
+  if (is.null(i) || is.null(o)) return(NULL)
+  list(input = i, output = o)
+}
+# empty lines (an Enter pressed while the command started) are skipped, up to five
+ask_human <- function(term, prompt) {
+  cat(prompt, file = term$output); flush(term$output)
+  answer <- ""
+  for (i in 1:5) { answer <- trimws(readLines(term$input, n = 1)); if (length(answer) != 1 || nzchar(answer)) break }
+  close(term$input); if (!identical(term$input, term$output)) close(term$output)
+  if (length(answer) != 1) "" else answer
+}
+
+md5 <-function(p) unname(tools::md5sum(p))
 same_json <- function(a, b) identical(as.character(toJSON(a, auto_unbox = TRUE)), as.character(toJSON(b, auto_unbox = TRUE)))
 load_contracts <- function(path = "contracts.yaml") read_yaml(path)
 stage_names <- function(contracts) vapply(contracts$stages, `[[`, "", "name")
@@ -221,10 +271,18 @@ components_of <- function(manifest) {
   on
 }
 
-python_path <- function() Sys.which("python3")
+# python3, or on Windows python (where "python3" is often only the Microsoft Store stub)
+python_cmd <- function() {
+  for (p in c("python3", "python")) {
+    w <- Sys.which(p)
+    if (nzchar(w) && !(IS_WINDOWS && grepl("WindowsApps", normalizePath(w, mustWork = FALSE), fixed = TRUE))) return(p)
+  }
+  ""
+}
+python_path <- function() { p <- python_cmd(); if (nzchar(p)) Sys.which(p) else "" }
 semantic_ready <- function() {
   if (!nzchar(python_path())) return(FALSE)
-  code <- suppressWarnings(system2("python3", c("-c", shQuote("import rdflib, pyshacl, owlrl, yaml")), stdout = FALSE, stderr = FALSE))
+  code <- suppressWarnings(system2(python_cmd(), c("-c", shQuote("import rdflib, pyshacl, owlrl, yaml")), stdout = FALSE, stderr = FALSE))
   identical(as.integer(code), 0L)
 }
 

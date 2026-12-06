@@ -105,6 +105,31 @@ sh outputs/<run_id>/06_package/crate/semantic/verify.sh   # ... and the OWL/SHAC
 
 Exit codes: 0 completed · 1 failed (stage, validator, Z3 or SHACL) · 2 paused · 3 integrity failure · 4 invalid spec (schema or Z3 preflight).
 
+## Review dashboard and the improvement loop
+
+Beside the per-run `dashboard.html` (v0.5, observe only), an interactive review dashboard:
+
+```bash
+Rscript dashboard/start.R          # http://127.0.0.1:8787  (needs shiny, bslib, DT, commonmark, processx)
+```
+
+| Tab | What you do there |
+|---|---|
+| **New run** | upload a linelist to `data/raw/` (read-only, not committed), draft or edit a spec (PECO question, optional hypothesis), check it against `contracts.yaml`, start a run |
+| **Runs** | follow a run live: per stage the guard steps (script, contract, validator, Z3, OWL/SHACL); the PECO question and the hypothesis outcome; per stage the validator checks, Z3 obligations, SHACL shapes, outputs and logs; the report, the RO-Crate, all proofs, `log.jsonl` and provenance. At a checkpoint: what to review and the approval command for your terminal, then *Resume* |
+| **Evaluate** | lint, Z3 requirement and architecture checks, the adversarial probes and the scored evaluation cases; scoreboard, history per change, calibration, baseline |
+| **Skills** | each stage's `SKILL.md`, `run.R`, `validate.R`, the changes against `main` and their history |
+| **Knowledge** | the hypotheses tested so far (`knowledge/ledger.jsonl`) and the current theory |
+| **Notes** | review notes on runs, stages, checks or skills, with the agent's answers |
+
+The loop: run → review → leave notes → ask the agent to *handle the dashboard notes*
+(orchestrator skill, Mode 3) → check the new run and the evaluation history → mark notes done →
+a human promotes the baseline and merges. Approvals and baseline promotion stay human-only, in a terminal.
+
+**Windows:** R need not be on PATH; `framework/lib.R` adds R, winget's Z3 and Git's `sha256sum`, uses
+`python` where `python3` is only the Microsoft Store stub, passes environment variables without
+`system2(env=)`, and takes approvals from the console only when standard input is a console.
+
 ## The formal research question (PECO)
 
 The spec's `question:` block defines population (unique recorded cases notified by the cutoff,

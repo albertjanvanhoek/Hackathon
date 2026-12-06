@@ -41,7 +41,7 @@ rand_hex <- function(n = 8) paste(sample(c(0:9, letters[1:6]), n, TRUE), collaps
 # Z3 proof obligations of one formal set (framework/formal/prove.R)
 call_prover <- function(set, spec_file, rdir, nonce, log) {
   t0 <- Sys.time()
-  code <- system2("Rscript", c("framework/formal/prove.R", set, shQuote(spec_file), shQuote(rdir)),
+  code <- system2_env("Rscript", c("framework/formal/prove.R", set, shQuote(spec_file), shQuote(rdir)),
                   stdout = log, stderr = log,
                   env = c(paste0("EPI_ROOT=", normalizePath(".")), paste0("EPI_FORMAL_NONCE=", nonce)))
   list(code = code, secs = round(as.numeric(difftime(Sys.time(), t0, units = "secs")), 2))
@@ -50,7 +50,7 @@ call_prover <- function(set, spec_file, rdir, nonce, log) {
 # OWL 2 RL + SHACL checks of one semantic set (framework/semantic/check.py)
 call_semantic <- function(set, spec_file, rdir, nonce, log) {
   t0 <- Sys.time()
-  code <- system2("python3", c("-B", "framework/semantic/check.py", set, shQuote(spec_file), shQuote(rdir)),
+  code <- system2_env(python_cmd(), c("-B", "framework/semantic/check.py", set, shQuote(spec_file), shQuote(rdir)),
                   stdout = log, stderr = log,
                   env = c(paste0("EPI_ROOT=", normalizePath(".")), paste0("EPI_SEMANTIC_NONCE=", nonce)))
   list(code = code, secs = round(as.numeric(difftime(Sys.time(), t0, units = "secs")), 2))
@@ -118,7 +118,7 @@ if (length(args) && args[1] == "--resume") {
     quit(save = "no", status = EXIT[["invalid"]])
   }
   }
-  if (eval_mode && !grepl("/(evals/cases|tests)/", normalizePath(spec_path)))
+  if (eval_mode && !grepl("/(evals/cases|tests)/", normalizePath(spec_path, winslash = "/")))
     die_usage("--eval is only allowed for specs under evals/cases/ or tests/; real analyses go through checkpoints")
   if (!file.exists(spec$data$raw_path)) die_usage(paste("raw data not found:", spec$data$raw_path))
 
@@ -264,7 +264,7 @@ call_script <- function(stage, kind, nonce = "") {
   script <- file.path(stage$skill, "scripts", paste0(kind, ".R"))
   out_log <- file.path(run_dir, paste0(stage$dir, "_", kind, ".log"))
   t0 <- Sys.time()
-  code <- system2("Rscript", c(script, shQuote(spec_snap), shQuote(run_dir)),
+  code <- system2_env("Rscript", c(script, shQuote(spec_snap), shQuote(run_dir)),
                   stdout = out_log, stderr = out_log,
                   env = c(paste0("EPI_ROOT=", normalizePath(".")), paste0("EPI_VALIDATION_NONCE=", nonce)))
   list(code = code, secs = round(as.numeric(difftime(Sys.time(), t0, units = "secs")), 2), log = out_log)
@@ -364,7 +364,7 @@ for (name in todo) {
 }
 # a completed run that assessed a hypothesis adds its outcome to the knowledge ledger (framework/learn.R)
 if (!is.null(spec$hypothesis) && nzchar(manifest$ledger_target %||% "")) {
-  lr <- suppressWarnings(system2("Rscript", c("framework/learn.R", "record", shQuote(run_dir), paste0("--ledger=", shQuote(manifest$ledger_target))),
+  lr <- suppressWarnings(system2_env("Rscript", c("framework/learn.R", "record", shQuote(run_dir), paste0("--ledger=", shQuote(manifest$ledger_target))),
                                  stdout = TRUE, stderr = TRUE, env = paste0("EPI_ROOT=", normalizePath("."))))
   log_event(event = "ledger_record", ledger = manifest$ledger_target, exit_code = attr(lr, "status") %||% 0L, output = paste(lr, collapse = " "))
   cat(paste(lr, collapse = "\n"), "\n")

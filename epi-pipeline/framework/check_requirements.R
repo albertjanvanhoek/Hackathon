@@ -7,9 +7,10 @@
 #   Rscript framework/check_requirements.R            prove; fail if docs/REQUIREMENTS.md is stale
 #   Rscript framework/check_requirements.R --render   prove and (re)write docs/REQUIREMENTS.md
 suppressPackageStartupMessages({ library(yaml); library(jsonlite) })
+source("framework/lib.R")   # PATH (Rscript, z3) and system2_env
 render <- "--render" %in% commandArgs(trailingOnly = TRUE)
 tmp <- tempfile("epi-req-"); dir.create(tmp)
-code <- system2("Rscript", c("framework/formal/prove.R", "requirements", "none", shQuote(tmp)), stdout = TRUE, stderr = TRUE,
+code <- system2_env("Rscript", c("framework/formal/prove.R", "requirements", "none", shQuote(tmp)), stdout = TRUE, stderr = TRUE,
                 env = c(paste0("EPI_ROOT=", normalizePath(".")), "EPI_FORMAL_NONCE=requirements"))
 res <- fromJSON(file.path(tmp, "formal", "requirements.json"), simplifyVector = FALSE)
 for (o in res$obligations) cat(sprintf("%-32s %-11s expected %-5s got %-7s %s\n", o$id, o$kind, o$expect, o$got,

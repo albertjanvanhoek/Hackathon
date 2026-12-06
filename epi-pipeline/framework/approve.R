@@ -8,7 +8,7 @@
 # Z3 results (formal/<stage>.*).
 # Any later change to those invalidates the approval (run_pipeline.R --resume refuses).
 #
-# The confirmation is read from the controlling terminal (/dev/tty). Agent shells
+# The confirmation is read from the terminal (/dev/tty; on Windows the console). Agent shells
 # normally have no terminal, so agents cannot complete this step. That is a practical
 # barrier, not an authentication system: the name given with --by is not verified.
 # Agent harnesses should additionally deny this command (see framework/TOOL_POLICY.md).
@@ -39,13 +39,11 @@ cp <- fromJSON(cp_path, simplifyVector = FALSE)
 if (now$raw_md5 != manifest$raw_md5 || now$spec_md5 != manifest$spec_md5) refuse("input data or spec changed since the run started")
 if (!same_json(cp$hashes, now)) refuse("artifacts changed since the checkpoint was created; start a new run")
 
-tty <- tryCatch(file("/dev/tty", open = "r+"), error = function(e) NULL, warning = function(w) NULL)
-if (is.null(tty)) refuse("approval needs a human at an interactive terminal (no /dev/tty available)")
+term <- human_terminal()
+if (is.null(term)) refuse("approval needs a human at an interactive terminal (no terminal available)")
 cat(sprintf("\nApproving stage '%s' of run %s as \"%s\".\nReviewed outputs:\n", stage_name, manifest$run_id, by),
-    paste0("  ", names(now$outputs), "  ", unlist(now$outputs), "\n"), file = tty, sep = "")
-cat("Type the stage name to confirm: ", file = tty)
-answer <- trimws(readLines(tty, n = 1))
-close(tty)
+    paste0("  ", names(now$outputs), "  ", unlist(now$outputs), "\n"), file = term$output, sep = "")
+answer <- ask_human(term, "Type the stage name to confirm: ")
 if (!identical(answer, stage_name)) refuse("confirmation did not match")
 
 dir.create(file.path(run_dir, "approvals"), showWarnings = FALSE)

@@ -135,10 +135,9 @@ if (is.null(baseline)) {
 # ---- promotion: human only ---------------------------------------------------------------
 if (promote) {
   if (!nzchar(by)) { cat("REFUSED: --by \"Name\" is required\n"); quit(save = "no", status = 1) }
-  tty <- tryCatch(file("/dev/tty", open = "r+"), error = function(e) NULL, warning = function(w) NULL)
-  if (is.null(tty)) { cat("REFUSED: promotion needs a human at an interactive terminal\n"); quit(save = "no", status = 1) }
-  cat(sprintf("Promote %d/%d criteria as the new baseline? Type 'promote' to confirm: ", n_pass, n_all), file = tty)
-  ok <- identical(trimws(readLines(tty, n = 1)), "promote"); close(tty)
+  term <- human_terminal()
+  if (is.null(term)) { cat("REFUSED: promotion needs a human at an interactive terminal\n"); quit(save = "no", status = 1) }
+  ok <- identical(ask_human(term, sprintf("Promote %d/%d criteria as the new baseline? Type 'promote' to confirm: ", n_pass, n_all)), "promote")
   if (!ok) { cat("REFUSED: confirmation did not match\n"); quit(save = "no", status = 1) }
   write_json(list(accepted_by = by, accepted_at = format(Sys.time(), "%Y-%m-%dT%H:%M:%S%z"), label = label,
                   code_digest = code_digest(), results = results),

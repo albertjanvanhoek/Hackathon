@@ -5,9 +5,10 @@
 #   Rscript framework/check_architecture.R            prove; fail if docs/ARCHITECTURE_MODEL.md is stale
 #   Rscript framework/check_architecture.R --render   prove and (re)write docs/ARCHITECTURE_MODEL.md
 suppressPackageStartupMessages({ library(yaml); library(jsonlite) })
+source("framework/lib.R")   # PATH (Rscript, z3) and system2_env
 render <- "--render" %in% commandArgs(trailingOnly = TRUE)
 tmp <- tempfile("epi-arch-"); dir.create(tmp)
-invisible(suppressWarnings(system2("Rscript", c("framework/formal/prove.R", "architecture", "none", shQuote(tmp)), stdout = TRUE, stderr = TRUE,
+invisible(suppressWarnings(system2_env("Rscript", c("framework/formal/prove.R", "architecture", "none", shQuote(tmp)), stdout = TRUE, stderr = TRUE,
         env = c(paste0("EPI_ROOT=", normalizePath(".")), "EPI_FORMAL_NONCE=architecture"))))
 res <- fromJSON(file.path(tmp, "formal", "architecture.json"), simplifyVector = FALSE)
 for (o in res$obligations) cat(sprintf("%-42s %-11s expected %-5s got %-7s %s\n", o$id, o$kind, o$expect, o$got,

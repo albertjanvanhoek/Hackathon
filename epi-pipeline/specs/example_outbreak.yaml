@@ -85,3 +85,16 @@ model:
 # A human approves with framework/approve.R; then: Rscript run_pipeline.R --resume <run_dir>
 # 'protocol' locks the formal question and data dictionary before any data is cleaned.
 checkpoints: [protocol, clean, model]
+
+# Optional (v0.8): a hypothesis stated BEFORE the data is seen. Uncomment and fill it in yourself;
+# none is set here because the example data are already known, so any value would be post hoc.
+# The report states whether the observed interval supports, contradicts or is inconclusive about
+# it; a completed run appends the outcome to knowledge/ledger.jsonl. A revision is version 2 with
+# `revises: H1@1` and `accounts_for:` listing every earlier run of H1 (see docs/ARCHITECTURE.md §11).
+# hypothesis:
+#   id: H1
+#   version: 1
+#   statement: "Recorded cases double at least every 14 days."
+#   rationale: "Why you expect this, from sources other than these data."
+#   parameter: growth_rate
+#   region: {at_least: 0.0495}      # or at_most: x, between: [a, b], outside: [a, b]; r per day in [-1, 1]

@@ -28,7 +28,7 @@ PROTECTED = [
     r"data/raw\b", r"(^|/)input/", r"(^|/)outputs/", r"evals/cases/", r"evals/baseline\.json",
     r"(^|/)framework/", r"contracts\.yaml", r"dictionary\.yaml", r"requirements\.yaml",
     r"scripts/validate\.R", r"(^|/)tests/",
-    r"run_pipeline\.R", r"\.github/",
+    r"run_pipeline\.R", r"\.github/", r"(^|/)knowledge/",
 ]
 # commands that are human-only, whatever the arguments
 HUMAN_ONLY = [r"framework/approve\.R", r"\bapprove\.R\b", r"score\.R\b.*--promote"]
@@ -37,7 +37,7 @@ WRITE_SIGNS = re.compile(
     r"(\brm\b|\bmv\b|\bcp\b|\bln\b|>|\btee\b|\btruncate\b|\bdd\b|\bsed\b[^|;&]*\s-i|\bchmod\b|\bchown\b|"
     r"\bpython[0-9.]*\b|\bperl\b|\bruby\b|\bnode\b|Rscript\s+-e|\bR\s+-e|\bgit\s+(checkout|restore|reset|clean|rm|mv)\b|"
     r"\bunzip\b|\btar\b|\brsync\b|\binstall\b|\bwrite|open\()")
-CD_PROTECTED = re.compile(r"\bcd\s+[\"']?[^\s;&|]*(data/raw|input|outputs|evals/cases|framework|tests|scripts)\b")
+CD_PROTECTED = re.compile(r"\bcd\s+[\"']?[^\s;&|]*(data/raw|input|outputs|evals/cases|framework|tests|scripts|knowledge)\b")
 
 call = json.load(sys.stdin)
 tool, args = call.get("tool_name", ""), call.get("tool_input", {}) or {}

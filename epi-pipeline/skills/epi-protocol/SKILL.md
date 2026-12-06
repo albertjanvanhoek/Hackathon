@@ -51,6 +51,7 @@ Re-derives from the spec, `contracts.yaml` and `dictionary.yaml`:
 - `peco_variables_in_dictionary`: every variable referenced by the question is in the dictionary.
 - `dictionary_csv_matches_json`: the CSV and the Table Schema JSON list the same variables and types.
 - `protocol_renders_question`: `protocol.md` contains the question, every PECO description and every verdict.
+- `hypothesis_matches_spec` (v0.8): the hypothesis in question.json (id, version, statement, region, revision fields, empirical content) equals the spec's, and protocol.md states it under "Hypothesis (stated before the data)"; with no hypothesis, protocol.md says the analysis is descriptive.
 
 ## Formal obligations
 `framework/formal/theory/protocol.smt2`, discharged by Z3 after the validator:
@@ -67,6 +68,11 @@ Re-derives from the spec, `contracts.yaml` and `dictionary.yaml`:
 - `dictionary_matches_contract`: dictionary entries = contract columns.
 - `peco_variables_in_dictionary`: every PECO variable is defined.
 - `dictionary_domains_match_spec`: categorical domains non-empty; district and sex domains equal the spec's.
+- `hypothesis_supported_sound` (v0.8): theorem — if the outcome is supported, every value of the interval lies in the region.
+- `hypothesis_contradicted_sound`: theorem — if the outcome is contradicted, no value of the interval lies in the region.
+- `hypothesis_inconclusive_sound`: theorem — if the outcome is inconclusive, the interval has values both inside and outside the region.
+- `hypothesis_well_formed`: the hypothesis region is well formed, within the plausible range of r and about the question's effect measure (vacuous without a hypothesis).
+- `hypothesis_falsifiable`: witness — some plausible value of r would contradict the hypothesis.
 
 Semantic checks (v0.3): `framework/semantic/check.py protocol`, after Z3. The question and the dictionary
 become a knowledge graph in the epi ontology (`framework/semantic/ontology/epi.ttl`), closed under OWL 2 RL
@@ -79,6 +85,7 @@ and checked with the SHACL shapes in `framework/semantic/shapes/protocol.ttl`; r
 - `variable_defined`: name, description, value type, a role from the `epi:Roles` scheme, missing coding, one table.
 - `categorical_has_code_list`: every categorical variable has a non-empty SKOS code list.
 - `table_has_variables`: every dictionary table has variables.
+- `hypothesis_stated` (v0.8): a hypothesis, if present, has a statement, a rationale, a region text and is about the effect measure (vacuous without one).
 
 ## Failure probes
 - `protocol_population_mismatch`: question.json widened to all districts while the spec restricts them; must fail.
@@ -86,6 +93,8 @@ and checked with the SHACL shapes in `framework/semantic/shapes/protocol.ttl`; r
 - `spec_population_unknown_district`: a population district not in the reference list; the harness must reject the spec.
 - `semantic_protocol_outcome_unbound`: the outcome bound to no variable (validator neutralised); the semantic step must fail.
 - `semantic_protocol_variable_without_role`: a dictionary variable without a role (validator neutralised); the semantic step must fail.
+- `formal_hypothesis_not_about_estimand`: the hypothesis moved to another estimand (validator neutralised); Z3 must refuse it.
+- `hypothesis_unfalsifiable`, `revision_ignores_evidence`, `revision_still_contradicted`, `revision_unchanged_claim`, `ledger_tampered`: refused before the run by the learning obligations (`framework/formal/theory/learning.smt2`); `revision_admitted`: a valid revision is admitted and recorded.
 
 ## Decisions
 - Agent may: draft the `question:` block in the spec (text, descriptions, restrictions) from the request.

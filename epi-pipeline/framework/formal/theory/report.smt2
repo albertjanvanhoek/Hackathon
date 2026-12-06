@@ -53,3 +53,13 @@
              (not (licensed_outbreak_declining v ascertainment_stable))))
 (check-sat)
 (pop 1)
+
+;; @obligation id=hypothesis_outcome_entailed kind=instance
+;; @desc The reported hypothesis outcome is the one the fixed rule gives for this interval and drift flag (h_none without a hypothesis).
+(push 1)
+(echo "@obligation hypothesis_outcome_entailed")
+(assert (not (and reported_h_outcome_known
+                  (=> has_hypothesis (= reported_h_outcome (hyp_outcome_of h_kind h_a h_b r_lo r_hi drift)))
+                  (=> (not has_hypothesis) (= reported_h_outcome h_none)))))
+(check-sat)
+(pop 1)

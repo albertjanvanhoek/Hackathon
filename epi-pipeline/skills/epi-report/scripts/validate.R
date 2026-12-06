@@ -85,7 +85,7 @@ V$safe("formal_summary_matches", {
   if (identical(mf$components$z3, FALSE)) {
     any(grepl("Not run: Z3 was disabled", md, fixed = TRUE)) && !any(grepl("all discharged", md, fixed = TRUE))
   } else {
-  sets <- c("spec", "protocol", "clean", "analyse", "model", "visualise")
+  sets <- c("spec", "learning", "protocol", "clean", "analyse", "model", "visualise")
   rows <- vapply(sets, function(s) {
     f <- jsonlite::fromJSON(V$path("formal", paste0(s, ".json")), simplifyVector = FALSE)
     kinds <- vapply(f$obligations, `[[`, "", "kind")
@@ -95,6 +95,29 @@ V$safe("formal_summary_matches", {
   all(rows %in% md) && !any(grepl("| FAILED |", md, fixed = TRUE))
   }
 }, "one row per formal set, recomputed from formal/<set>.json")
+
+# hypothesis versus observation: outcome recomputed by evaluating region membership at the interval's
+# endpoints and at every region boundary inside it (membership is constant between breakpoints)
+V$safe("hypothesis_assessed", {
+  H <- Q$hypothesis; h <- res$hypothesis
+  if (!isTRUE(H$present)) identical(h$present, FALSE) && identical(h$outcome, "none") &&
+    any(md == "No hypothesis was stated before the data; this analysis is descriptive.") && !any(startsWith(md, "**Outcome:**")) else {
+    a <- H$region$a; b <- H$region$b; lo <- r$lower; hi <- r$upper
+    member <- function(x) switch(H$region$kind, at_least = x >= a, at_most = x <= a, between = x >= a & x <= b, outside = x < a | x > b)
+    eps <- 1e-9 * max(1, abs(c(a, b, lo, hi)))
+    pts <- c(lo, hi, c(a, b, a - eps, a + eps, b - eps, b + eps)[c(a, b, a - eps, a + eps, b - eps, b + eps) >= lo &
+                                                                 c(a, b, a - eps, a + eps, b - eps, b + eps) <= hi])
+    exp_outcome <- if (isTRUE(mrep$completeness_trend$drift)) "not_assessable" else
+      if (all(member(pts))) "supported" else if (!any(member(pts))) "contradicted" else "inconclusive"
+    words <- c(supported = "^\\*\\*Outcome:\\*\\* Supported:", contradicted = "^\\*\\*Outcome:\\*\\* Contradicted:",
+               inconclusive = "^\\*\\*Outcome:\\*\\* Inconclusive:", not_assessable = "^\\*\\*Outcome:\\*\\* Not assessable:")
+    out_lines <- md[startsWith(md, "**Outcome:**")]
+    identical(h$outcome, exp_outcome) && identical(h$id, H$id) && identical(as.integer(h$version), as.integer(H$version)) &&
+      length(out_lines) == 1 && grepl(words[[exp_outcome]], out_lines) &&
+      any(md == sprintf("Stated before the data (%s, version %d): %s", H$id, as.integer(H$version), H$statement)) &&
+      any(md == sprintf("Observed: r = %s per day (95%% CI %s to %s).", f3(r$estimate), f3(lo), f3(hi)))
+  }
+}, "hypothesis outcome recomputed from the interval, the region and the drift flag; wording and numbers in the report")
 
 if (file.exists(V$path("05_report", "report.html")))
   V$check("html_consistent", file.size(V$path("05_report", "report.html")) > 1000 &&

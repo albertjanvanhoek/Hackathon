@@ -69,7 +69,7 @@ components:
     acts: [preflight, after_stage]
     reads: [facts extracted by framework/formal/facts.R from upstream artifacts]
     checks: arithmetic and logic of the values; decision rule and claim licensing; crate completeness
-    guarantees: [Z2, Z3, Z4, Z5, Z6, Z7, Z8, Q5, Q6, F7]
+    guarantees: [Z2, Z3, Z4, Z5, Z6, Z7, Z8, Q5, Q6, F7, L1, L2]
     toggle: z3
     implemented_by: [framework/formal/prove.R, framework/formal/facts.R, framework/formal/smt.R]
     audits: [validator, semantic]     # package.smt2: validation files present iff the validator ran; semantic results passed iff it ran
@@ -153,6 +153,17 @@ components:
     guarantees: [B1, B4, B5]
     toggle: null            # not a run-time guard; measured by experiments/authoring/, not by the ablation
     implemented_by: [framework/bend/core.bend, framework/bend/spec.bend, framework/bend/LAWS.bend, framework/bend/PROOF.bend, framework/bend/LAWS_v2.bend, framework/bend/PROOF_v2.bend]
+    status: active
+
+  - id: knowledge_ledger
+    name: Knowledge ledger and hypothesis revision rules (v0.8)
+    layer: record
+    acts: [preflight, exit]   # preflight: Z3 checks a hypothesis and its revision against a ledger snapshot; exit: the outcome is appended
+    reads: [spec.yaml, knowledge/ledger.jsonl, 05_report/results.json]
+    checks: the ledger's hash chain is intact; a new version follows its predecessor, cites every earlier assessable run of its lineage, is contradicted by none of them, changes the claim and stays falsifiable; a completed run's outcome is appended
+    guarantees: [L3, L4, L5]
+    toggle: null            # not switchable: the record of what was learned is not a guard to ablate
+    implemented_by: [framework/learn.R, framework/formal/theory/learning.smt2, framework/formal/facts.R, run_pipeline.R]
     status: active
 
   # ---- planned components (measured by the experiment once implemented) -----------------------

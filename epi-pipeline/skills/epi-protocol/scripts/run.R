@@ -93,6 +93,28 @@ question <- list(
     list(text = "stable case ascertainment", testable = FALSE, checked_by = "not testable with linelist data"),
     list(text = "generation interval as in the spec", testable = FALSE, checked_by = "literature source stated in the spec")),
   variables = variables)
+# ---- hypothesis (optional): stated before the data, assessed by a fixed rule in 05_report -------------
+h <- spec$hypothesis
+question$hypothesis <- if (is.null(h)) list(present = FALSE) else {
+  k <- intersect(names(h$region), c("at_least", "at_most", "between", "outside"))
+  v <- as.numeric(unlist(h$region[[k]])); if (length(v) == 1) v <- c(v, v)
+  inside <- switch(k, at_least = 1 - v[1], at_most = v[1] + 1, between = v[2] - v[1], outside = 2 - (v[2] - v[1]))
+  list(present = TRUE, id = h$id, version = as.integer(h$version), statement = h$statement, rationale = h$rationale,
+       parameter = h$parameter, estimand = q$effect_measure,
+       region = list(kind = k, a = v[1], b = v[2]),
+       region_text = switch(k, at_least = sprintf("r >= %s per day", format(v[1])), at_most = sprintf("r <= %s per day", format(v[1])),
+                            between = sprintf("%s <= r <= %s per day", format(v[1]), format(v[2])),
+                            outside = sprintf("r < %s or r > %s per day", format(v[1]), format(v[2]))),
+       content = round(1 - inside / 2, 4),
+       content_definition = "share of the plausible range of r ([-1, 1] per day) that would contradict the hypothesis",
+       revises = h$revises, accounts_for = as.list(unlist(h$accounts_for)),
+       assessment = list(
+         list(outcome = "not_assessable", condition = "onset-date completeness drift detected"),
+         list(outcome = "supported", condition = "no drift and the whole 95% interval of r lies inside the region"),
+         list(outcome = "contradicted", condition = "no drift and the whole 95% interval of r lies outside the region"),
+         list(outcome = "inconclusive", condition = "no drift and the interval lies partly inside and partly outside the region")),
+       formal = "hyp_outcome_of in framework/formal/theory/core.smt2; revisions checked against the knowledge ledger by framework/formal/theory/learning.smt2")
+}
 write_json(question, file.path(out, "question.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA, null = "null")
 
 # ---- data dictionary ---------------------------------------------------------------------------
@@ -170,6 +192,16 @@ lines <- c(
   md_row("verdict", "condition", "licensed claim"), md_row("---", "---", "---"),
   vapply(Q$decision_rule, function(d) md_row(paste0("`", d$verdict, "`"), d$condition, d$licensed_claim), ""), "",
   sprintf("Not licensed by these data: %s.", Q$not_licensed), "",
+  "## Hypothesis (stated before the data)", "",
+  if (isTRUE(Q$hypothesis$present)) c(
+    sprintf("**%s, version %d:** %s", Q$hypothesis$id, Q$hypothesis$version, Q$hypothesis$statement), "",
+    sprintf("- Region: %s (parameter `%s`, the effect measure).", Q$hypothesis$region_text, Q$hypothesis$parameter),
+    sprintf("- Rationale: %s", Q$hypothesis$rationale),
+    sprintf("- Empirical content: %.0f%% of the plausible range of r would contradict it.", 100 * Q$hypothesis$content),
+    if (!is.null(Q$hypothesis$revises)) sprintf("- Revises %s, accounting for runs: %s.", Q$hypothesis$revises,
+                                                paste(unlist(Q$hypothesis$accounts_for), collapse = ", ")),
+    "- Assessment (fixed): supported if the whole 95% interval of r lies inside the region, contradicted if it lies wholly outside, inconclusive otherwise; not assessable if onset-date completeness drifts.", "") else
+    c("None: this analysis is descriptive. (A hypothesis can be added to the spec under `hypothesis:`.)", ""),
   "## Assumptions", "",
   vapply(Q$assumptions, function(a) sprintf("- %s (%s)", a$text, a$checked_by), ""), "",
   "## Formalisation", "",

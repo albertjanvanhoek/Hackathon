@@ -47,6 +47,7 @@ rendered from it, `report.html` from `report.md` (a failed conversion fails the 
 - `figures_resolve`: both figure links exist.
 - `no_case_ids`: no case id with letters appears as a token (literal comparison; numeric-only ids cannot be checked and are counted in the detail).
 - `question_stated`: the research question and every PECO description equal `00_protocol/question.json`.
+- `hypothesis_assessed` (v0.8): the hypothesis outcome is recomputed from the interval, the region and the drift flag (supported, contradicted, inconclusive or not assessable), and the "Hypothesis versus observation" section states it with the observed numbers.
 - `formal_summary_matches`: the formal-verification table has one row per formal set, recomputed from `formal/<set>.json`, all discharged.
 
 ## Formal obligations
@@ -58,6 +59,7 @@ rendered from it, `report.html` from `report.md` (a failed conversion fails the 
 - `headline_makes_one_primary_claim`: exactly one primary claim in the key-finding line.
 - `claims_licensed_by_verdict`: every claim in the report is licensed, whatever is assumed about ascertainment.
 - `outbreak_claim_not_entailed`: witness — the evidence does not entail an outbreak-level claim.
+- `hypothesis_outcome_entailed` (v0.8): the reported hypothesis outcome is the one `hyp_outcome_of` gives for the interval, region and drift flag.
 
 ## Failure probes
 - `formal_report_outbreak_claim`: an outbreak-level sentence added to the report; Z3 must refuse it.
@@ -65,6 +67,9 @@ rendered from it, `report.html` from `report.md` (a failed conversion fails the 
 - `report_extra_R`: an invented R value appended to the text; must fail.
 - `report_numeric_case_id`: a numeric case id must not cause a false alarm.
 - `report_regex_case_id`: a case id with regex characters must not crash the validator.
+- `hypothesis_assessed_and_recorded`: a supported hypothesis is reported and appended to the ledger.
+- `hypothesis_outcome_misreported`: the outcome changed in results.json; the validator must fail.
+- `formal_hypothesis_outcome_misreported`: the same with the validator neutralised; Z3 must refuse it.
 - `completeness_drift_headline`: constant incidence with rising onset completeness must not produce a growth headline.
 
 ## Decisions

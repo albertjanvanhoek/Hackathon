@@ -93,3 +93,17 @@ epish:prefixes a owl:Ontology ;
                [ sh:prefix "dct" ; sh:namespace "http://purl.org/dc/terms/"^^xsd:anyURI ] ,
                [ sh:prefix "skos" ; sh:namespace "http://www.w3.org/2004/02/skos/core#"^^xsd:anyURI ] ,
                [ sh:prefix "wfrun" ; sh:namespace "https://w3id.org/ro/terms/workflow-run#"^^xsd:anyURI ] .
+
+epish:hypothesis_stated a sh:NodeShape ;
+    sh:targetClass epi:Hypothesis ;
+    epi:vacuousAllowed "A run without a hypothesis is descriptive; then this shape has no focus nodes." ;
+    sh:description "A hypothesis has a statement, a rationale, a region and an id@version, and makes its claim about exactly the question's effect measure." ;
+    sh:property [ sh:path schema:text ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ; sh:message "hypothesis without a statement" ] ;
+    sh:property [ sh:path epi:rationale ; sh:minCount 1 ; sh:minLength 1 ; sh:message "hypothesis without a rationale" ] ;
+    sh:property [ sh:path epi:regionText ; sh:minCount 1 ; sh:maxCount 1 ; sh:message "hypothesis without a region" ] ;
+    sh:property [ sh:path schema:identifier ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[A-Za-z0-9_-]+@[0-9]+$" ;
+                  sh:message "hypothesis without an id@version" ] ;
+    sh:property [ sh:path epi:about ; sh:minCount 1 ; sh:maxCount 1 ; sh:class epi:EffectMeasure ;
+                  sh:message "hypothesis not about the question's effect measure" ] ;
+    sh:property [ sh:path [ sh:inversePath epi:hasHypothesis ] ; sh:minCount 1 ; sh:class epi:ResearchQuestion ;
+                  sh:message "hypothesis not attached to the research question" ] .

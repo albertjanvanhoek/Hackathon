@@ -350,7 +350,7 @@ probe("package_reference_only_withholds", stage = "package", finding = "F", "ref
 probe("package_verify_script", stage = "package", finding = "F", "formal/verify.sh in the crate reproduces every Z3 result", function() {
   r <- run_harness(EVAL_SPEC, "--eval")
   v <- if (r$code == 0) suppressWarnings(system2("sh", file.path(r$run_dir, "06_package", "crate", "formal", "verify.sh"), stdout = TRUE, stderr = TRUE)) else "run failed"
-  list(ok = r$code == 0 && (attr(v, "status") %||% 0L) == 0 && sum(startsWith(v, "OK")) == 7,
+  list(ok = r$code == 0 && (attr(v, "status") %||% 0L) == 0 && sum(startsWith(v, "OK")) == 8,
        detail = sprintf("exit %d; %s", r$code, paste(v, collapse = " ")))
 })
 probe("requirements_trace_detects_gap", stage = "framework", finding = "R", "a requirement without existing verification fails the requirements proof", function() {
@@ -510,4 +510,102 @@ probe("dashboard_never_breaks_run", stage = "harness", finding = "V", "a dashboa
   unlink("framework/dashboard_template.html")
   r <- run_harness(EVAL_SPEC, "--eval")
   list(ok = r$code == 0 && !file.exists(file.path(r$run_dir, "dashboard.html")), detail = sprintf("exit %d", r$code))
+})
+
+# ---- hypotheses and the knowledge ledger (v0.8) ----------------------------------------------
+H1 <- list(id = "H1", version = 1L, statement = "Recorded cases with a known onset date double at least every 14 days.",
+           rationale = "Doubling times of 7 to 10 days in comparable outbreaks.", parameter = "growth_rate",
+           region = list(at_least = 0.0495))
+LEDGER <- "runs/eval-ledger.jsonl"
+with_hypothesis <- function(h, spec = EVAL_SPEC) edit_spec(spec, function(s) { s$hypothesis <- h; s })
+revise <- function(h, ...) { ch <- list(...); out <- modifyList(h, ch[names(ch) != "region"]); if (!is.null(ch$region)) out$region <- ch$region; out }
+DECLINING <- "evals/cases/declining/spec.yaml"
+run_id_of <- function(r) basename(r$run_dir %||% "")
+two_runs <- function() {        # H1@1 supported on clean growth, then contradicted on a declining outbreak
+  with_hypothesis(H1); a <- run_harness(EVAL_SPEC, "--eval", "--out=runs", paste0("--ledger=", LEDGER))
+  with_hypothesis(H1, DECLINING); b <- run_harness(DECLINING, "--eval", "--out=runs", paste0("--ledger=", LEDGER))
+  list(a = a, b = b)
+}
+expect_learning_fail <- function(r, obligation) {
+  ok <- r$code == 4 && any(grepl("INVALID HYPOTHESIS", r$out)) && any(grepl(obligation, r$out, fixed = TRUE))
+  list(ok = ok, detail = sprintf("exit %d; %s", r$code, paste(grep("obligations not discharged|INVALID", r$out, value = TRUE), collapse = " | ")))
+}
+
+probe("hypothesis_assessed_and_recorded", stage = "report", finding = "H", "a hypothesis is assessed in the report and its outcome recorded in the ledger", function() {
+  with_hypothesis(H1)
+  r <- run_harness(EVAL_SPEC, "--eval", "--out=runs", paste0("--ledger=", LEDGER))
+  res <- if (!is.na(r$run_dir)) jsonlite::fromJSON(file.path(r$run_dir, "05_report", "results.json")) else list()
+  L <- if (file.exists(LEDGER)) readLines(LEDGER) else character()
+  ok <- r$code == 0 && identical(res$hypothesis$outcome, "supported") && length(L) == 1 && grepl('"outcome":"supported"', L[1], fixed = TRUE)
+  list(ok = ok, detail = sprintf("exit %d, outcome %s, ledger entries %d", r$code, res$hypothesis$outcome %||% "-", length(L)))
+})
+
+probe("hypothesis_outcome_misreported", stage = "report", finding = "H", "a report that misstates the hypothesis outcome is rejected by the validator", function() {
+  with_hypothesis(H1)
+  inject(stage_script("report"), c('x <- jsonlite::fromJSON(file.path(run_dir, "05_report", "results.json"), simplifyVector = FALSE)',
+    'x$hypothesis$outcome <- "contradicted"', 'jsonlite::write_json(x, file.path(run_dir, "05_report", "results.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA)'))
+  expect_fail_at(run_harness(EVAL_SPEC, "--eval"), "report")
+})
+
+probe("formal_hypothesis_outcome_misreported", stage = "report", finding = "H", "Z3 rejects a misstated hypothesis outcome (validator neutralised)", function() {
+  with_hypothesis(H1); fake_validator("report")
+  inject(stage_script("report"), c('x <- jsonlite::fromJSON(file.path(run_dir, "05_report", "results.json"), simplifyVector = FALSE)',
+    'x$hypothesis$outcome <- "inconclusive"', 'jsonlite::write_json(x, file.path(run_dir, "05_report", "results.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA)'))
+  expect_formal_fail(run_harness(EVAL_SPEC, "--eval"), "report", "hypothesis_outcome_entailed")
+})
+
+probe("hypothesis_unfalsifiable", stage = "spec", finding = "H", "a hypothesis that no plausible value of r could contradict is refused before the run", function() {
+  with_hypothesis(revise(H1, region = list(at_least = -1)))
+  expect_learning_fail(run_harness(EVAL_SPEC, "--eval"), "revision_stays_falsifiable")
+})
+
+probe("revision_ignores_evidence", stage = "spec", finding = "H", "a revision that leaves out a contradicting run is refused", function() {
+  rr <- two_runs()
+  with_hypothesis(revise(H1, version = 2L, region = list(at_least = 0.02), revises = "H1@1", accounts_for = list(run_id_of(rr$a))), DECLINING)
+  expect_learning_fail(run_harness(DECLINING, "--eval", paste0("--ledger=", LEDGER)), "revision_cites_all_evidence")
+})
+
+probe("revision_still_contradicted", stage = "spec", finding = "H", "a revision that a cited run contradicts is refused", function() {
+  rr <- two_runs()
+  with_hypothesis(revise(H1, version = 2L, region = list(at_least = 0), revises = "H1@1",
+                                      accounts_for = list(run_id_of(rr$a), run_id_of(rr$b))), DECLINING)
+  expect_learning_fail(run_harness(DECLINING, "--eval", paste0("--ledger=", LEDGER)), "revision_accounts_for_evidence")
+})
+
+probe("revision_admitted", stage = "spec", finding = "H", "a revision compatible with every earlier run is admitted and recorded as the next version", function() {
+  rr <- two_runs()
+  with_hypothesis(revise(H1, version = 2L, statement = "Recorded cases change by less than 10% a day in either direction.",
+                                      region = list(between = c(-0.1, 0.1)), revises = "H1@1",
+                                      accounts_for = list(run_id_of(rr$a), run_id_of(rr$b))), DECLINING)
+  r <- run_harness(DECLINING, "--eval", "--out=runs", paste0("--ledger=", LEDGER))
+  st <- run_r("framework/learn.R", c("status", paste0("--ledger=", LEDGER)))
+  ok <- rr$b$code == 0 && r$code == 0 && length(readLines(LEDGER)) == 3 && st$code == 0 &&
+    any(grepl("current: version 2", readLines(file.path(dirname(LEDGER), "THEORY.md"))))
+  list(ok = ok, detail = sprintf("exits %d/%d/%d; status exit %d", rr$a$code, rr$b$code, r$code, st$code))
+})
+
+probe("revision_unchanged_claim", stage = "spec", finding = "H", "a new version that restates the old region is refused", function() {
+  rr <- two_runs()
+  with_hypothesis(revise(H1, version = 2L, revises = "H1@1", accounts_for = list(run_id_of(rr$a), run_id_of(rr$b))), DECLINING)
+  r <- run_harness(DECLINING, "--eval", paste0("--ledger=", LEDGER))
+  expect_learning_fail(r, "revision_changes_claim")
+})
+
+probe("ledger_tampered", stage = "spec", finding = "H", "an edited ledger entry breaks the hash chain and blocks the next run", function() {
+  with_hypothesis(H1); run_harness(EVAL_SPEC, "--eval", "--out=runs", paste0("--ledger=", LEDGER))
+  L <- readLines(LEDGER); writeLines(sub('"outcome":"supported"', '"outcome":"contradicted"', L, fixed = TRUE), LEDGER)
+  expect_learning_fail(run_harness(EVAL_SPEC, "--eval", paste0("--ledger=", LEDGER)), "ledger_chain_intact")
+})
+
+probe("eval_default_ledger_refused", stage = "harness", finding = "H", "an evaluation run cannot write to the knowledge ledger of real analyses", function() {
+  with_hypothesis(H1)
+  r <- run_harness(EVAL_SPEC, "--eval", "--ledger=knowledge/ledger.jsonl")
+  list(ok = r$code == 4 && !file.exists("knowledge/ledger.jsonl"), detail = sprintf("exit %d", r$code))
+})
+
+probe("formal_hypothesis_not_about_estimand", stage = "protocol", finding = "H", "Z3 rejects a hypothesis that is not about the question's effect measure (validator neutralised)", function() {
+  with_hypothesis(H1); fake_validator("protocol")
+  inject(stage_script("protocol"), c('x <- jsonlite::fromJSON(file.path(run_dir, "00_protocol", "question.json"), simplifyVector = FALSE)',
+    'x$hypothesis$estimand <- "case_fatality_ratio"', 'jsonlite::write_json(x, file.path(run_dir, "00_protocol", "question.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA, null = "null")'))
+  expect_formal_fail(run_harness(EVAL_SPEC, "--eval"), "protocol", "hypothesis_well_formed")
 })

@@ -156,3 +156,58 @@
                   (forall ((v String)) (= (dict_value "01_clean/clean.csv" "sex" v) (dom_sex v))))))
 (check-sat)
 (pop 1)
+
+;; ---- hypothesis (v0.8) -------------------------------------------------------------------------
+;; Facts: has_hypothesis, h_kind, h_a, h_b, h_about_effect_measure from 00_protocol/question.json.
+
+;; @obligation id=hypothesis_supported_sound kind=theorem
+;; @desc For every well-formed region and interval: "supported" only if every value in the interval lies in the region.
+(push 1)
+(echo "@obligation hypothesis_supported_sound")
+(declare-const tk Int) (declare-const ta Real) (declare-const tb Real)
+(declare-const tlo Real) (declare-const thi Real) (declare-const tx Real)
+(assert (and (region_well_formed tk ta tb) (<= tlo thi) (= (hyp_outcome_of tk ta tb tlo thi false) h_supported)
+             (<= tlo tx thi) (not (in_region tk ta tb tx))))
+(check-sat)
+(pop 1)
+
+;; @obligation id=hypothesis_contradicted_sound kind=theorem
+;; @desc For every well-formed region and interval: "contradicted" only if no value in the interval lies in the region.
+(push 1)
+(echo "@obligation hypothesis_contradicted_sound")
+(declare-const tk Int) (declare-const ta Real) (declare-const tb Real)
+(declare-const tlo Real) (declare-const thi Real) (declare-const tx Real)
+(assert (and (region_well_formed tk ta tb) (<= tlo thi) (= (hyp_outcome_of tk ta tb tlo thi false) h_contradicted)
+             (<= tlo tx thi) (in_region tk ta tb tx)))
+(check-sat)
+(pop 1)
+
+;; @obligation id=hypothesis_inconclusive_sound kind=theorem
+;; @desc For every well-formed region and interval: "inconclusive" only if the interval holds values both inside and outside the region.
+(push 1)
+(echo "@obligation hypothesis_inconclusive_sound")
+(declare-const tk Int) (declare-const ta Real) (declare-const tb Real)
+(declare-const tlo Real) (declare-const thi Real)
+(assert (and (region_well_formed tk ta tb) (<= tlo thi) (= (hyp_outcome_of tk ta tb tlo thi false) h_inconclusive)
+             (or (forall ((x Real)) (=> (<= tlo x thi) (in_region tk ta tb x)))
+                 (forall ((x Real)) (=> (<= tlo x thi) (not (in_region tk ta tb x)))))))
+(check-sat)
+(pop 1)
+
+;; @obligation id=hypothesis_well_formed kind=instance
+;; @desc If a hypothesis is stated, its region is well formed within the plausible range and it is about the question's effect measure.
+(push 1)
+(echo "@obligation hypothesis_well_formed")
+(assert (not (=> has_hypothesis (and (region_well_formed h_kind h_a h_b) h_about_effect_measure))))
+(check-sat)
+(pop 1)
+
+;; @obligation id=hypothesis_falsifiable kind=witness
+;; @desc If a hypothesis is stated, some plausible value of r would support it and some would contradict it.
+(push 1)
+(echo "@obligation hypothesis_falsifiable")
+(declare-const hx Real) (declare-const hy Real)
+(assert (=> has_hypothesis (and (<= r_plausible_lo hx r_plausible_hi) (<= r_plausible_lo hy r_plausible_hi)
+                                (in_region h_kind h_a h_b hx) (not (in_region h_kind h_a h_b hy)))))
+(check-sat)
+(pop 1)

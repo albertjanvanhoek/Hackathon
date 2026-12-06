@@ -16,7 +16,7 @@ smry <- fromJSON(rd("02_analyse", "summary.json"))
 est  <- read.csv(rd("03_model", "estimates.csv"))
 mrep <- fromJSON(rd("03_model", "model_report.json"))
 Q    <- fromJSON(rd("00_protocol", "question.json"), simplifyVector = FALSE)
-formal_sets <- c("spec", "protocol", "clean", "analyse", "model", "visualise")
+formal_sets <- c("spec", "learning", "protocol", "clean", "analyse", "model", "visualise")
 manifest_cfg <- fromJSON(rd("manifest.json"), simplifyVector = FALSE)
 z3_on <- is.null(manifest_cfg$components) || !identical(manifest_cfg$components$z3, FALSE)   # evaluation runs may disable Z3
 if (!z3_on) formal_sets <- character()
@@ -50,6 +50,23 @@ interpretation <- switch(verdict,
   uncertain = "No conclusion about the direction of the outbreak can be drawn from these data.",
   "This describes the outbreak itself only if case ascertainment and the share of cases with a known onset date were stable over the fit window; no change in onset-date completeness was detected.")
 
+# hypothesis versus observation (v0.8): outcome by the fixed rule of 00_protocol/question.json
+H <- Q$hypothesis
+hyp_text <- c(
+  supported = "Supported: the whole 95% interval of r lies inside the region the hypothesis states.",
+  contradicted = "Contradicted: the whole 95% interval of r lies outside the region the hypothesis states.",
+  inconclusive = "Inconclusive: the 95% interval of r lies partly inside and partly outside the region; these data neither support nor contradict the hypothesis.",
+  not_assessable = "Not assessable: the share of cases with a known onset date changed over the fit window, so the estimate may reflect reporting.")
+hypothesis <- if (!isTRUE(H$present)) list(present = FALSE, outcome = "none") else {
+  k <- H$region$kind; a <- H$region$a; b <- H$region$b; lo <- r$lower; hi <- r$upper
+  inside <- switch(k, at_least = lo >= a, at_most = hi <= a, between = a <= lo && hi <= b, outside = hi < a || lo > b)
+  disjoint <- switch(k, at_least = hi < a, at_most = lo > a, between = hi < a || lo > b, outside = a <= lo && hi <= b)
+  outcome <- if (drift) "not_assessable" else if (inside) "supported" else if (disjoint) "contradicted" else "inconclusive"
+  list(present = TRUE, id = H$id, version = H$version, statement = H$statement, rationale = H$rationale,
+       region = H$region, region_text = H$region_text, content = H$content, revises = H$revises, accounts_for = H$accounts_for,
+       estimate = r$estimate, lower = r$lower, upper = r$upper, outcome = outcome, outcome_text = unname(hyp_text[outcome]))
+}
+
 op <- Q$population$operational
 results <- list(
   run_id = manifest$run_id, mode = manifest$mode, question = spec$analysis$question,
@@ -65,6 +82,7 @@ results <- list(
   formal = formal,
   disease = spec$analysis$disease, cutoff_date = spec$data$cutoff_date,
   estimand = mrep$estimand, verdict = verdict, headline = headline, interpretation = interpretation,
+  hypothesis = hypothesis,
   estimates = est, fit = mrep[c("fit_window", "n_days", "n_cases_in_window", "right_truncation_days", "dispersion")],
   completeness_trend = mrep$completeness_trend, caveats = c(mrep$warnings, mrep$assumptions),
   cases = list(n_cases = smry$n_cases, n_with_onset = smry$n_with_onset, first_onset = smry$first_onset,
@@ -99,6 +117,14 @@ lines <- c(
   "Full protocol, fixed before data processing: `00_protocol/protocol.md`.", "",
   "## Key finding", "", res$headline, "", res$interpretation, "",
   sprintf("What was estimated: %s.", res$estimand), "",
+  "## Hypothesis versus observation", "",
+  if (isTRUE(res$hypothesis$present)) c(
+    sprintf("Stated before the data (%s, version %d): %s", res$hypothesis$id, res$hypothesis$version, res$hypothesis$statement), "",
+    sprintf("Region: %s. Rationale: %s", res$hypothesis$region_text, res$hypothesis$rationale), "",
+    sprintf("Observed: r = %s per day (95%% CI %s to %s).", f3(res$hypothesis$estimate), f3(res$hypothesis$lower), f3(res$hypothesis$upper)), "",
+    sprintf("**Outcome:** %s", res$hypothesis$outcome_text), "",
+    "This assesses a statement about recorded cases with a known onset date, not about the outbreak itself.", "") else
+    c("No hypothesis was stated before the data; this analysis is descriptive.", ""),
   "## Estimates", "",
   md_table(data.frame(parameter = e$parameter, estimate = f3(e$estimate),
                       `95% CI` = paste(f3(e$lower), "to", f3(e$upper)), unit = e$unit, method = e$method,
@@ -147,4 +173,4 @@ if (nzchar(Sys.which("pandoc"))) {
                             "-o", shQuote(file.path(out, "report.html"))), stdout = FALSE, stderr = FALSE)
   if (rc != 0) stop("pandoc failed with status ", rc)
 }
-cat(sprintf("report: verdict = %s\n", verdict))
+cat(sprintf("report: verdict = %s; hypothesis: %s\n", verdict, hypothesis$outcome))

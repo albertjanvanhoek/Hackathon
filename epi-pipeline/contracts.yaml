@@ -13,6 +13,9 @@ version: "0.3"
 formal_spec: [facts_consistent, onset_window_ordered, truncation_shorter_than_observation,
               age_bands_cover_range, generation_interval_positive, drift_threshold_in_unit_interval,
               fit_window_valid, population_within_reference, population_nonvacuous, checkpoints_are_stages]
+# 'formal_learning' is checked before a run starts too: the spec's hypothesis against the knowledge ledger (v0.8).
+formal_learning: [facts_consistent, ledger_chain_intact, version_in_sequence, revision_cites_all_evidence,
+                  revision_accounts_for_evidence, revision_changes_claim, revision_stays_falsifiable]
 
 stages:
   - name: protocol
@@ -25,14 +28,17 @@ stages:
       data_dictionary.csv: [file, variable, title, description, type, unit, format, domain, missing, peco_role]
       data_dictionary.json: null
     required_checks: [question_matches_spec, peco_complete, dictionary_matches_contract,
-                      peco_variables_in_dictionary, dictionary_csv_matches_json, protocol_renders_question]
+                      peco_variables_in_dictionary, dictionary_csv_matches_json, protocol_renders_question,
+                      hypothesis_matches_spec]
     formal: [facts_consistent, verdict_rule_partition, verdict_licenses_one_primary_claim,
              outbreak_claim_requires_untestable_assumption, outbreak_claim_not_entailed_by_data,
              duration_positive_ordered, R_same_side_of_one, population_matches_spec,
              exposure_comparator_contrast, time_frame_within_observation, dictionary_matches_contract,
-             peco_variables_in_dictionary, dictionary_domains_match_spec]
+             peco_variables_in_dictionary, dictionary_domains_match_spec,
+             hypothesis_supported_sound, hypothesis_contradicted_sound, hypothesis_inconclusive_sound,
+             hypothesis_well_formed, hypothesis_falsifiable]
     semantic: [graph_consistent, question_peco_complete, peco_element_defined, peco_bound_to_dictionary,
-               effect_measure_specified, variable_defined, categorical_has_code_list, table_has_variables]
+               effect_measure_specified, variable_defined, categorical_has_code_list, table_has_variables, hypothesis_stated]
 
   - name: clean
     skill: skills/epi-clean
@@ -96,9 +102,10 @@ stages:
       results.json: null
       report.md: null
     required_checks: [verdict_recomputed, headline_matches_verdict, numbers_bound_to_estimates,
-                      caveats_present, figures_resolve, no_case_ids, question_stated, formal_summary_matches]
+                      caveats_present, figures_resolve, no_case_ids, question_stated, formal_summary_matches, hypothesis_assessed]
     formal: [facts_consistent, verdict_entailed_by_evidence, headline_makes_one_primary_claim,
-             claims_licensed_by_verdict, outbreak_claim_not_entailed]
+             claims_licensed_by_verdict, outbreak_claim_not_entailed,
+             hypothesis_outcome_entailed]
 
   - name: package
     skill: skills/fair-package
@@ -119,7 +126,7 @@ stages:
                effect_measure_specified, variable_defined, categorical_has_code_list, table_has_variables,
                root_dataset_fair, data_entity_integrity, table_columns_defined, dictionary_tables_published,
                peco_variables_published, provenance_covers_stages, stage_outputs_verified,
-               lineage_reaches_inputs, checkpoints_approved, configuration_declared]
+               lineage_reaches_inputs, checkpoints_approved, configuration_declared, hypothesis_stated]
 
 # Spec schema, checked before any stage runs ("preflight"), followed by the Z3 'spec' set.
 # type: string | date | integer | number | list | map | enum | all_or_list | all_or_range

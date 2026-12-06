@@ -39,7 +39,7 @@
 ;; formal sets that must be carried, passed, by the crate (the package set itself is recorded
 ;; in the run folder: a crate cannot contain the checksums of its own verification)
 (define-fun required_formal_set ((s String)) Bool
-  (or (= s "spec") (= s "protocol") (= s "clean") (= s "analyse") (= s "model") (= s "visualise") (= s "report")))
+  (or (= s "spec") (= s "learning") (= s "protocol") (= s "clean") (= s "analyse") (= s "model") (= s "visualise") (= s "report")))
 
 ;; semantic sets (OWL 2 RL + SHACL, framework/semantic/) that must be carried, passed, by the crate.
 ;; As for Z3, the package set's own semantic result stays in the run folder.

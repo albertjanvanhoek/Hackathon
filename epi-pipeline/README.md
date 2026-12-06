@@ -1,4 +1,4 @@
-# epi-pipeline v0.7 — a framework for agent-run outbreak analysis
+# epi-pipeline v0.8 — a framework for agent-run outbreak analysis
 
 An end-to-end pipeline from a raw linelist to a report and a FAIR package, built from SKILL.md
 files with deterministic R scripts, driven by a harness that decides — independently of the
@@ -29,6 +29,13 @@ verdict, full age ranges, witnesses), a **specification-adequacy and testing-com
 ([`experiments/specification/`](experiments/specification/README.md)) and a draft **agent-study protocol**
 ([`experiments/agent/PROTOCOL.md`](experiments/agent/PROTOCOL.md)). Result: the v0.6 laws admitted 6 of 12
 task-invalid variants; the v0.7 laws admitted none, and so did 29 targeted unit tests and seeded random tests.
+**v0.8** (6 Dec 2026) adds a **formal hypothesis** and a **learning loop**. A spec may state, before the data,
+a hypothesis about the growth rate as a region (`at_least`, `at_most`, `between`, `outside`); the report states
+whether the observed interval supports, contradicts or is inconclusive about it, and Z3 proves that outcome.
+Each completed run appends its outcome to a hash-chained ledger (`knowledge/ledger.jsonl`); a revised
+hypothesis (version 2, 3, …) is admitted only if Z3 shows it cites and is compatible with every earlier run
+of its lineage, changes the claim and can still be contradicted. `Rscript framework/learn.R status` writes the
+current theory (`THEORY.md`, `theory.smt2`) ([§11](docs/ARCHITECTURE.md)).
 Paper draft on the method (feasibility study): [`docs/PAPER.md`](docs/PAPER.md).
 Design: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The request, formalised and traced:
 [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md).
@@ -242,7 +249,8 @@ through the new harness and now gives `uncertain_observation`.
 | `experiments/authoring/` | author-time mutations (R and Bend), runner, results (v0.6) |
 | `experiments/specification/` | task-invalid and valid variants, unit tests, property functions, comparator runner, results (v0.7) |
 | `experiments/agent/` | draft protocol of the controlled agent study (v0.7) |
-| `requirements.yaml` | the v0.2, v0.3 and v0.4 requests as traced requirements (rendered in `docs/REQUIREMENTS.md`) |
+| `knowledge/` | the knowledge ledger of real analyses (`ledger.jsonl`, append-only, hash-chained) and the current theory written by `framework/learn.R status` (v0.8) |
+| `requirements.yaml` | the requests (v0.2–v0.8) as traced requirements (rendered in `docs/REQUIREMENTS.md`) |
 | `run_pipeline.R` | harness |
 | `framework/` | lib, validator helper, approve, lint, requirements check, skill standard and template, tool policy, guardrails |
 | `framework/formal/` | Z3 layer: `smt.R`, `facts.R`, `prove.R`, `theory/*.smt2` |

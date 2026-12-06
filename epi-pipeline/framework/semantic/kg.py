@@ -99,6 +99,21 @@ def protocol_graph(protocol_dir, table_iri=iri):
             g.add((node, EPI.onsetDayOffset, Literal(int(op["onset_day_offset"]))))
         if key == "effect_measure" and el.get("confidence_level") is not None:
             g.add((node, EPI.confidenceLevel, Literal(str(el["confidence_level"]), datatype=XSD.decimal)))
+    hyp = q.get("hypothesis") or {}
+    if hyp.get("present"):                      # v0.8: the hypothesis stated before the data
+        h = iri("#hypothesis")
+        g.add((h, RDF.type, EPI.Hypothesis))
+        g.add((rq, EPI.hasHypothesis, h))
+        if hyp.get("statement"):
+            g.add((h, SCHEMA.text, _lit(hyp["statement"])))
+        if hyp.get("rationale"):
+            g.add((h, EPI.rationale, _lit(hyp["rationale"])))
+        if hyp.get("region_text"):
+            g.add((h, EPI.regionText, _lit(hyp["region_text"])))
+        if hyp.get("id") is not None and hyp.get("version") is not None:
+            g.add((h, SCHEMA.identifier, _lit(f"{hyp['id']}@{hyp['version']}")))
+        if hyp.get("parameter") == "growth_rate" and hyp.get("estimand") == (q.get("effect_measure") or {}).get("id"):
+            g.add((h, EPI.about, iri("#peco/effect-measure")))
     for v in q.get("variables") or []:
         element = ROLE_TO_ELEMENT.get(v.get("role"))
         if element is None:          # an unknown role binds nothing: the shapes then miss a binding

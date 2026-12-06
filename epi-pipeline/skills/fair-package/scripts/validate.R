@@ -59,7 +59,7 @@ V$safe("contents_complete", {
   must <- c("input/spec.yaml", "manifest.json", "log.jsonl", "README.md", "ro-crate-preview.html",
             "materials/run_pipeline.R", "materials/contracts.yaml", "materials/dictionary.yaml",
             if (Z3_ON) c("formal/verify.sh", file.path("formal/theory", list.files(file.path(root, "framework/formal/theory"), "\\.smt2$"))))
-  run_side <- c("input/spec.yaml", "input/raw.csv", "manifest.json",
+  run_side <- c("input/spec.yaml", "input/raw.csv", "input/ledger.jsonl", "manifest.json",
                 unlist(lapply(contracts$stages[match(prior, stages)], function(st)
                   file.path(st$dir, c(names(st$outputs), "validation.json")))))
   run_side <- setdiff(run_side[file.exists(V$path(run_side))], ROW)
@@ -89,7 +89,7 @@ V$safe("provenance_complete", {
 })
 
 V$safe("formal_results_copied", {
-  sets <- if (Z3_ON) c("spec", prior) else character()
+  sets <- if (Z3_ON) c("spec", "learning", prior) else character()
   !(!Z3_ON && any(startsWith(files, "formal/"))) && all(vapply(sets, function(s) {
     f <- paste0("formal/", s, c(".smt2", ".out", ".json"))
     all(f %in% files) && all(md5(file.path(crate, f)) == md5(V$path(f))) &&

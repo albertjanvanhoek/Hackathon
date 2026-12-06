@@ -34,3 +34,45 @@
 ;; Monday of the ISO week containing day d (day 4 = 1970-01-05 is a Monday)
 (define-fun monday ((d Int)) Int (- d (mod (- d 4) 7)))
 (define-fun absr ((x Real)) Real (ite (< x 0.0) (- x) x))
+
+;; ---- hypotheses (v0.8) ---------------------------------------------------------------------
+;; A hypothesis, stated in the spec before the data and fixed at the protocol checkpoint, names a
+;; region for the growth rate r. Kinds: 1 at_least (r >= a), 2 at_most (r <= a), 3 between
+;; (a <= r <= b), 4 outside (r < a or r > b). One-sided kinds carry b = a.
+;; Its outcome follows by rule from the 95% interval [lo, hi] of r and the drift flag. This is the
+;; only place the rule is defined; skills/epi-report implements it, the report obligations check it.
+(declare-datatypes ((HypOutcome 0)) (((h_none) (h_not_assessable) (h_supported) (h_contradicted) (h_inconclusive))))
+
+;; plausible range of r per day: a hypothesis must be falsifiable inside it
+(define-const r_plausible_lo Real (- 1.0))
+(define-const r_plausible_hi Real 1.0)
+
+(define-fun region_well_formed ((k Int) (a Real) (b Real)) Bool
+  (and (<= 1 k 4)
+       (=> (<= k 2) (= a b)) (=> (>= k 3) (< a b))
+       (<= r_plausible_lo a r_plausible_hi) (<= r_plausible_lo b r_plausible_hi)))
+
+(define-fun in_region ((k Int) (a Real) (b Real) (x Real)) Bool
+  (ite (= k 1) (>= x a)
+  (ite (= k 2) (<= x a)
+  (ite (= k 3) (and (<= a x) (<= x b))
+               (or (< x a) (> x b))))))
+
+;; the whole interval lies inside the region
+(define-fun ci_inside ((k Int) (a Real) (b Real) (lo Real) (hi Real)) Bool
+  (ite (= k 1) (>= lo a)
+  (ite (= k 2) (<= hi a)
+  (ite (= k 3) (and (<= a lo) (<= hi b))
+               (or (< hi a) (> lo b))))))
+
+;; the whole interval lies outside the region
+(define-fun ci_disjoint ((k Int) (a Real) (b Real) (lo Real) (hi Real)) Bool
+  (ite (= k 1) (< hi a)
+  (ite (= k 2) (> lo a)
+  (ite (= k 3) (or (< hi a) (> lo b))
+               (and (<= a lo) (<= hi b))))))
+
+(define-fun hyp_outcome_of ((k Int) (a Real) (b Real) (lo Real) (hi Real) (drift Bool)) HypOutcome
+  (ite drift h_not_assessable
+    (ite (ci_inside k a b lo hi) h_supported
+      (ite (ci_disjoint k a b lo hi) h_contradicted h_inconclusive))))

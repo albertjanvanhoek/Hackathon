@@ -67,4 +67,19 @@ V$safe("protocol_renders_question", {
              function(s) grepl(s, txt, fixed = TRUE), TRUE)) &&
     all(vapply(Q$decision_rule, function(d) grepl(paste0("`", d$verdict, "`"), txt, fixed = TRUE), TRUE))
 })
+# hypothesis: re-derived from the spec with the framework's own normaliser (framework/lib.R)
+source(file.path(root, "framework", "lib.R"))
+V$safe("hypothesis_matches_spec", {
+  h <- spec$hypothesis; H <- Q$hypothesis
+  if (is.null(h)) identical(H$present, FALSE) && any(grepl("^None: this analysis is descriptive", md)) else {
+    reg <- normalise_region(h$region)
+    isTRUE(H$present) && identical(H$id, h$id) && identical(as.integer(H$version), as.integer(h$version)) &&
+      identical(H$statement, h$statement) && identical(H$rationale, h$rationale) && identical(H$parameter, "growth_rate") &&
+      identical(H$estimand, spec$question$effect_measure) && identical(H$region$kind, reg$kind) &&
+      isTRUE(all.equal(c(H$region$a, H$region$b), c(reg$a, reg$b))) && identical(H$region_text, region_text(reg)) &&
+      isTRUE(all.equal(H$content, region_content(reg))) &&
+      identical(H$revises %||% "", h$revises %||% "") && setequal(unlist(H$accounts_for), unlist(h$accounts_for)) &&
+      any(md == sprintf("**%s, version %d:** %s", h$id, as.integer(h$version), h$statement))
+  }
+}, "hypothesis in question.json and protocol.md equals the spec")
 V$finish()

@@ -124,7 +124,21 @@ protocol_facts <- function(ctx) {
     def_const("q_tf_end", "Int", smt_day(tf$end)),
     def_relation("dict_col", dd$cols), def_relation("contract_col", contract_columns(ctx)),
     def_relation("peco_var", pv), def_relation("dict_categorical", dd$categorical),
-    def_relation("dict_value", dd$values))
+    def_relation("dict_value", dd$values),
+    hypothesis_facts(q))
+}
+# the hypothesis as stated in 00_protocol/question.json (v0.8)
+hypothesis_facts <- function(q) {
+  h <- q$hypothesis; present <- isTRUE(h$present)
+  kinds <- c(at_least = 1L, at_most = 2L, between = 3L, outside = 4L)
+  k <- if (present && !is.null(h$region$kind) && h$region$kind %in% names(kinds)) kinds[[h$region$kind]] else 0L
+  c(def_const("has_hypothesis", "Bool", smt_bool(present)),
+    def_const("h_kind", "Int", smt_int(k)),
+    def_const("h_a", "Real", smt_real(if (present) h$region$a else 0)),
+    def_const("h_b", "Real", smt_real(if (present) h$region$b else 0)),
+    def_const("h_about_effect_measure", "Bool",
+              smt_bool(present && identical(h$parameter, "growth_rate") && identical(h$estimand, q$effect_measure$id) &&
+                       identical(q$effect_measure$id, "log_incidence_rate_ratio_per_day"))))
 }
 
 # ---- clean -------------------------------------------------------------------------------------
@@ -284,7 +298,15 @@ report_facts <- function(ctx) {
     def_const("drift", "Bool", smt_bool(isTRUE(rep$completeness_trend$drift))),
     def_const("reported_verdict_known", "Bool", smt_bool(known)),
     def_const("reported_verdict", "Verdict", if (known) res$verdict else "uncertain"),
-    vapply(names(cl), function(n) def_const(n, "Bool", smt_bool(cl[[n]])), ""))
+    vapply(names(cl), function(n) def_const(n, "Bool", smt_bool(cl[[n]])), ""),
+    hypothesis_facts(fromJSON(src(ctx, "00_protocol/question.json"), simplifyVector = FALSE)),
+    {
+      outcomes <- c(none = "h_none", not_assessable = "h_not_assessable", supported = "h_supported",
+                    contradicted = "h_contradicted", inconclusive = "h_inconclusive")
+      ho <- res$hypothesis$outcome; hk <- length(ho) == 1 && ho %in% names(outcomes)
+      c(def_const("reported_h_outcome_known", "Bool", smt_bool(hk)),
+        def_const("reported_h_outcome", "HypOutcome", if (hk) outcomes[[ho]] else "h_none"))
+    })
 }
 
 # ---- package ---------------------------------------------------------------------------------------------
@@ -331,7 +353,7 @@ package_facts <- function(ctx) {
   has_vars <- tables[vapply(tables, function(t) { e <- byid[[t]]; !is.null(e) && length(e$variableMeasured) > 0 }, TRUE)]
   dd <- if (file.exists(file.path(crate, "00_protocol/data_dictionary.json")))
     dictionary_tables(file.path(crate, "00_protocol/data_dictionary.json"))$cols else data.frame(f = character(), c = character())
-  sets <- c("spec", "protocol", "clean", "analyse", "model", "visualise", "report")
+  sets <- c("spec", "learning", "protocol", "clean", "analyse", "model", "visualise", "report")
   inc <- sets[vapply(sets, function(s) all(file.exists(file.path(crate, "formal", paste0(s, c(".smt2", ".out", ".json"))))), TRUE)]
   passed <- inc[vapply(inc, function(s) isTRUE(fromJSON(file.path(crate, "formal", paste0(s, ".json")))$passed), TRUE)]
   sem_inc <- sets[vapply(sets, function(s) all(file.exists(file.path(crate, "semantic", paste0(s, c(".kg.nt", ".report.ttl", ".json"))))), TRUE)]
@@ -425,8 +447,71 @@ architecture_facts <- function(ctx) {
     def_relation("audits", rel("audits")))
 }
 
+# ---- learning (v0.8): the spec's hypothesis against the knowledge ledger snapshot ----------------------
+ledger_canonical <- function(e) as.character(jsonlite::toJSON(e[setdiff(names(e), "hash")], auto_unbox = TRUE, digits = NA, null = "null"))
+sha256_text <- function(x) { f <- tempfile(); on.exit(unlink(f)); writeBin(charToRaw(enc2utf8(x)), f); sha256_file(f) }
+read_ledger <- function(p) {
+  if (!file.exists(p) || !file.size(p)) return(list())
+  lapply(readLines(p, warn = FALSE)[nzchar(readLines(p, warn = FALSE))], function(l) jsonlite::fromJSON(l, simplifyVector = FALSE))
+}
+ledger_chain_ok <- function(L) {
+  prev <- "genesis"
+  for (i in seq_along(L)) {
+    e <- L[[i]]
+    if (!identical(e$seq, i) || !identical(e$prev, prev) || !identical(e$hash, sha256_text(ledger_canonical(e)))) return(FALSE)
+    prev <- e$hash
+  }
+  TRUE
+}
+learning_facts <- function(ctx) {
+  L <- read_ledger(src(ctx, "input/ledger.jsonl"))
+  h <- ctx$spec$hypothesis; present <- !is.null(h)
+  kinds <- c(at_least = 1L, at_most = 2L, between = 3L, outside = 4L)
+  reg_of <- function(region) { k <- intersect(names(region), names(kinds)); v <- as.numeric(unlist(region[[k[1]]])); if (length(v) == 1) v <- c(v, v)
+                               list(kind = k[1], a = v[1], b = v[2]) }
+  reg <- if (present) reg_of(h$region) else list(kind = "at_least", a = 0, b = 0)
+  id <- if (present) h$id else ""; ver <- if (present) as.integer(h$version) else 0L
+  lin <- Filter(function(e) identical(e$hypothesis$id, id), L)
+  max_v <- if (length(lin)) max(vapply(lin, function(e) as.integer(e$hypothesis$version), 1L)) else 0L
+  same_region <- function(r1, r2) identical(r1$kind, r2$kind) && isTRUE(all.equal(c(r1$a, r1$b), c(r2$a, r2$b)))
+  same_v <- Filter(function(e) identical(as.integer(e$hypothesis$version), ver), lin)
+  is_rev <- present && !is.null(h$revises)
+  rev_v <- if (is_rev) suppressWarnings(as.integer(sub("^.*@", "", h$revises))) else 0L
+  if (is.na(rev_v)) rev_v <- -1L
+  parent <- Filter(function(e) identical(as.integer(e$hypothesis$version), rev_v), lin)
+  cited <- unlist(h$accounts_for)
+  run_ids <- vapply(L, function(e) e$run_id, "")
+  lin_ids <- vapply(lin, function(e) e$run_id, "")
+  n <- length(L); idx <- seq_len(n) - 1L
+  num <- function(f) vapply(L, function(e) as.numeric(f(e)), 1)
+  c(";; ---- learning facts (input/spec.yaml hypothesis; input/ledger.jsonl) ----",
+    def_const("has_hypothesis", "Bool", smt_bool(present)),
+    def_const("h_kind", "Int", smt_int(kinds[[reg$kind]])),
+    def_const("h_a", "Real", smt_real(reg$a)), def_const("h_b", "Real", smt_real(reg$b)),
+    def_const("h_version", "Int", smt_int(ver)),
+    def_const("h_is_revision", "Bool", smt_bool(is_rev)),
+    def_const("revises_version", "Int", smt_int(rev_v)),
+    def_const("id_in_ledger", "Bool", smt_bool(length(lin) > 0)),
+    def_const("ledger_max_version", "Int", smt_int(max_v)),
+    def_const("same_version_region_equal", "Bool",
+              smt_bool(length(same_v) > 0 && all(vapply(same_v, function(e) same_region(e$hypothesis$region, reg), TRUE)))),
+    def_const("parent_known", "Bool", smt_bool(length(parent) > 0)),
+    def_const("p_kind", "Int", smt_int(if (length(parent)) kinds[[parent[[1]]$hypothesis$region$kind]] else 0L)),
+    def_const("p_a", "Real", smt_real(if (length(parent)) parent[[1]]$hypothesis$region$a else 0)),
+    def_const("p_b", "Real", smt_real(if (length(parent)) parent[[1]]$hypothesis$region$b else 0)),
+    def_const("ledger_chain_valid", "Bool", smt_bool(ledger_chain_ok(L))),
+    def_const("citations_resolved", "Bool", smt_bool(all(cited %in% lin_ids))),
+    def_const("ev_n", "Int", smt_int(n)),
+    smt_table_fun("ev_lo", idx, num(function(e) e$estimate$lower), smt_real, "0.0", value_sort = "Real"),
+    smt_table_fun("ev_hi", idx, num(function(e) e$estimate$upper), smt_real, "0.0", value_sort = "Real"),
+    smt_table_fun("ev_drift", idx, vapply(L, function(e) isTRUE(e$drift), TRUE), smt_bool, "false", value_sort = "Bool"),
+    smt_table_fun("ev_lineage", idx, vapply(L, function(e) identical(e$hypothesis$id, id), TRUE), smt_bool, "false", value_sort = "Bool"),
+    smt_table_fun("ev_cited", idx, run_ids %in% cited, smt_bool, "false", value_sort = "Bool"))
+}
+
 FORMAL_SETS <- list(
   spec         = list(spec = TRUE,  facts = function(ctx) character()),
+  learning     = list(spec = FALSE, facts = learning_facts),
   protocol     = list(spec = TRUE,  facts = protocol_facts),
   clean        = list(spec = TRUE,  facts = clean_facts),
   analyse      = list(spec = TRUE,  facts = analyse_facts),

@@ -340,3 +340,65 @@ marked.
 **Still open.** `--verdict` (needs Lean 4.34.0) was not run; the Bend core is still not called by the
 pipeline; the architecture checks establish toggle agreement, file existence, references and the declared
 audit relations, not that each guard runs where declared.
+## 11. v0.8: a formal hypothesis and a learning loop
+
+*Added 6 Dec 2026.* The PECO question says what is measured; until v0.8 nothing said what was expected.
+A hypothesis is now an optional, versioned part of the spec, stated before the data:
+
+```yaml
+hypothesis:
+  id: H1
+  version: 1
+  statement: "Recorded cases double at least every 14 days."
+  rationale: "Why this is expected, from sources other than these data."
+  parameter: growth_rate          # the question's effect measure
+  region: {at_least: 0.0495}      # at_least: x | at_most: x | between: [a, b] | outside: [a, b]
+```
+
+**Stated before the data.** `check_spec` refuses a malformed hypothesis before the run. The protocol stage
+locks it with the question (`hypothesis_matches_spec`; Z3 `hypothesis_well_formed`, `hypothesis_falsifiable`)
+and records its *empirical content*: the share of the plausible range of r ([−1, 1] per day) that would
+contradict it. "r ≥ 0.0495" forbids 52% of that range; "−0.1 ≤ r ≤ 0.1" forbids 90%. A hypothesis that
+forbids nothing (`at_least: -1`) is refused: it cannot be tested.
+
+**Compared with the observation.** The outcome is a fixed function of the interval, the region and the drift
+flag (`hyp_outcome_of` in `core.smt2`): *not assessable* if ascertainment drifted, else *supported* if the
+whole 95% interval lies in the region, *contradicted* if none of it does, *inconclusive* otherwise. Z3 proves
+the three soundness theorems once (`protocol.smt2`) and, per run, that the reported outcome is the one the
+numbers give (`report.smt2: hypothesis_outcome_entailed`); the validator recomputes it independently
+(`hypothesis_assessed`). The report has a section "Hypothesis versus observation".
+
+**Closing the loop.** A completed run with a hypothesis appends one line to `knowledge/ledger.jsonl`
+(`framework/learn.R record`): hypothesis, estimate, interval, drift, outcome, md5 sums of its sources, and a
+sha256 hash chained to the previous line. Before the next run the harness snapshots the ledger into the run
+(`input/ledger.jsonl`, read-only, in the RO-Crate) and Z3 checks the spec's hypothesis against it
+(`learning.smt2`). A new version is admitted only if:
+
+| obligation | rule |
+|---|---|
+| `ledger_chain_intact` | no line was edited, removed or reordered |
+| `version_in_sequence` | version n+1 revises version n of the same id (`revises: H1@n`) |
+| `revision_cites_all_evidence` | `accounts_for` lists every earlier assessable run of the lineage |
+| `revision_accounts_for_evidence` | none of those runs contradicts the new region |
+| `revision_changes_claim` | the region differs from its predecessor's |
+| `revision_stays_falsifiable` | some plausible value of r would still contradict it |
+
+These are the rules of the learning step, stated as obligations: a revision may not ignore evidence, may not
+survive by restating what was refuted, and may not escape refutation by becoming empty.
+`Rscript framework/learn.R status` writes the current theory: per lineage, the current version, its standing
+(supported so far, not yet decided, contradicted and awaiting revision) and the runs that contradict it, as
+`THEORY.md` and as `theory.smt2`, which Z3 re-checks against the ledger. The theory amended by observation is
+this sequence of versions and the evidence each version had to account for.
+
+**Example** (probes `revision_*`, evaluation ledger). H1@1 (r ≥ 0.0495) is supported on the clean-growth case
+and contradicted on the declining case. A version 2 citing only the first run is refused; "r ≥ 0" is refused
+(the declining run contradicts it); restating version 1 is refused; "−0.1 ≤ r ≤ 0.1", citing both runs, is
+admitted, supported, and recorded; its content rose from 52% to 90%.
+
+**Limits.** The revision rule is a closed-form rule on intervals, not a measure of evidence: "not
+contradicted" is weaker than "supported", and an interval overlapping the region counts as compatible. A
+lineage pools runs of different datasets and populations without asking whether they share a parameter;
+deciding that a run belongs to a lineage is the analyst's act. The outcome is about recorded cases with known
+onset, as the question is. Not yet built: hypotheses scored on data collected after they were stated
+(prediction rather than explanation), severity or Bayesian measures of support, and Bend laws for
+`hyp_outcome_of`.

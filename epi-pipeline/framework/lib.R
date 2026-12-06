@@ -86,7 +86,60 @@ check_spec <- function(spec, contracts) {
   for (code in names(spec$reference$sex_codes %||% list()))
     if (!is.null(spec$reference$sex_codes[[code]]) && !is.atomic(unlist(spec$reference$sex_codes[[code]])))
       add("reference.sex_codes.%s: must be a list of codes", code)
-  errs
+  c(errs, check_hypothesis(spec$hypothesis))
+}
+
+# ---- hypothesis (optional; v0.8) ----------------------------------------------
+# hypothesis:
+#   id: H1                 letters, digits, _ and -
+#   version: 1             integer >= 1; > 1 only as a revision
+#   statement: "..."       the expectation in words
+#   rationale: "..."       where it comes from (earlier data, a model, expert judgement)
+#   parameter: growth_rate the estimand of the question (only growth_rate is implemented)
+#   region: {at_least: x} | {at_most: x} | {between: [a, b]} | {outside: [a, b]}   r per day, within [-1, 1]
+#   revises: H1@1          required when version > 1: the version it replaces (same id, version - 1)
+#   accounts_for: [run ids]  required with revises: every earlier run of this hypothesis (checked by Z3)
+HYP_KINDS <- c(at_least = 1L, at_most = 2L, between = 3L, outside = 4L)
+R_PLAUSIBLE <- c(-1, 1)
+normalise_region <- function(region) {
+  k <- intersect(names(region), names(HYP_KINDS))
+  if (length(k) != 1) return(NULL)
+  v <- suppressWarnings(as.numeric(unlist(region[[k]])))
+  if (k %in% c("at_least", "at_most")) { if (length(v) != 1 || !is.finite(v)) return(NULL); v <- c(v, v) }
+  else if (length(v) != 2 || any(!is.finite(v)) || v[1] >= v[2]) return(NULL)
+  list(kind = k, code = unname(HYP_KINDS[[k]]), a = v[1], b = v[2])
+}
+region_text <- function(reg) switch(reg$kind,
+  at_least = sprintf("r >= %s per day", format(reg$a)), at_most = sprintf("r <= %s per day", format(reg$a)),
+  between = sprintf("%s <= r <= %s per day", format(reg$a), format(reg$b)),
+  outside = sprintf("r < %s or r > %s per day", format(reg$a), format(reg$b)))
+# share of the plausible range [-1, 1] that would contradict the hypothesis: its empirical content
+region_content <- function(reg) {
+  inside <- switch(reg$kind, at_least = R_PLAUSIBLE[2] - reg$a, at_most = reg$a - R_PLAUSIBLE[1],
+                   between = reg$b - reg$a, outside = diff(R_PLAUSIBLE) - (reg$b - reg$a))
+  round(1 - inside / diff(R_PLAUSIBLE), 4)
+}
+check_hypothesis <- function(h) {
+  if (is.null(h)) return(character())
+  e <- character(); add <- function(...) e <<- c(e, sprintf(...))
+  if (!is.list(h)) return("hypothesis: must be a map")
+  str1 <- function(x) is.character(x) && length(x) == 1 && nzchar(x)
+  if (!str1(h$id) || !grepl("^[A-Za-z0-9_-]+$", h$id)) add("hypothesis.id: letters, digits, _ and - only")
+  if (!(is.numeric(h$version) && length(h$version) == 1 && h$version >= 1 && h$version == round(h$version))) add("hypothesis.version: integer >= 1")
+  if (!str1(h$statement)) add("hypothesis.statement: missing")
+  if (!str1(h$rationale)) add("hypothesis.rationale: missing (where does the expectation come from?)")
+  if (!identical(h$parameter, "growth_rate")) add("hypothesis.parameter: only growth_rate is implemented")
+  reg <- if (is.list(h$region)) normalise_region(h$region) else NULL
+  if (is.null(reg)) add("hypothesis.region: exactly one of at_least: x, at_most: x, between: [a, b] or outside: [a, b], with a < b")
+  else if (reg$a < R_PLAUSIBLE[1] || reg$b > R_PLAUSIBLE[2]) add("hypothesis.region: bounds must lie within [-1, 1] per day")
+  v <- if (is.numeric(h$version)) h$version else 1
+  if (v > 1 || !is.null(h$revises)) {
+    if (!str1(h$revises) || !identical(h$revises, sprintf("%s@%d", h$id, as.integer(v) - 1L)))
+      add("hypothesis.revises: a version > 1 must revise %s@%d", h$id %||% "<id>", as.integer(v) - 1L)
+    if (!length(h$accounts_for) || !is.character(unlist(h$accounts_for)))
+      add("hypothesis.accounts_for: a revision lists the runs it accounts for")
+  }
+  e
 }
 `%||%` <- function(a, b) if (is.null(a)) b else a
 

@@ -6,12 +6,17 @@
 #   Rscript run_pipeline.R --resume <run_dir>            continue a paused run after human approval
 #   Rscript run_pipeline.R <spec> --eval --disable=z3,semantic   evaluation run with components switched off
 #                                                        (architecture.yaml 'toggle'; never allowed for real analyses)
+#   Rscript run_pipeline.R <spec> [--eval] --ledger=path    knowledge ledger to check the hypothesis against and
+#                                                        record its outcome in (default knowledge/ledger.jsonl for
+#                                                        analyses; evaluation runs use none unless one is given)
 #
 # Exit codes: 0 completed · 1 failed · 2 paused for approval · 3 integrity failure · 4 invalid spec/usage
 #
 # The harness, not the stages, decides whether a run is valid:
 #   - preflight: the spec is checked against contracts.yaml, then Z3 discharges the 'spec'
-#     obligations (framework/formal/theory/spec.smt2), before anything runs
+#     obligations (framework/formal/theory/spec.smt2) and the 'learning' obligations (the spec's
+#     hypothesis against the knowledge ledger, framework/formal/theory/learning.smt2), before anything runs
+#   - a completed run that assessed a hypothesis appends its outcome to the ledger (framework/learn.R)
 #   - inputs are snapshotted into <run_dir>/input/ (read-only) and hashed in manifest.json
 #   - after each stage: structural contract check, then the validator, then Z3: a stage only
 #     passes with exit code 0 AND a fresh, well-formed validation.json whose required checks all
@@ -91,6 +96,28 @@ if (length(args) && args[1] == "--resume") {
     quit(save = "no", status = EXIT[["invalid"]])
   }
   }
+  # the knowledge ledger: the hypothesis (or its revision) must be admissible given earlier outcomes
+  ledger_target <- sub("^--ledger=", "", c(grep("^--ledger=", args, value = TRUE),
+                                          paste0("--ledger=", if (eval_mode) "" else file.path("knowledge", "ledger.jsonl")))[1])
+  if (eval_mode && nzchar(ledger_target) &&
+      file.path(normalizePath(dirname(ledger_target), mustWork = FALSE), basename(ledger_target)) ==
+      file.path(normalizePath("knowledge", mustWork = FALSE), "ledger.jsonl"))
+    die_usage("evaluation runs never use the knowledge ledger of real analyses; give another --ledger=path")
+  snapshot_ledger <- function(dest) {
+    dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
+    if (nzchar(ledger_target) && file.exists(ledger_target)) file.copy(ledger_target, dest, overwrite = TRUE) else file.create(dest)
+  }
+  snapshot_ledger(file.path(pre_dir, "input", "ledger.jsonl"))
+  if (ON[["z3"]]) {
+  lrn_nonce <- rand_hex(16)
+  lp <- call_prover("learning", spec_path, pre_dir, lrn_nonce, file.path(pre_dir, "learning_formal.log"))
+  le <- check_formal(pre_dir, "learning", contracts$formal_learning, lrn_nonce, lp$code)
+  if (length(le)) {
+    cat("INVALID HYPOTHESIS (knowledge ledger, Z3)\n", paste(" -", le, collapse = "\n"), "\n")
+    cat(" (ledger:", if (nzchar(ledger_target)) ledger_target else "none", "; SMT-LIB file:", file.path(pre_dir, "formal", "learning.smt2"), ")\n")
+    quit(save = "no", status = EXIT[["invalid"]])
+  }
+  }
   if (eval_mode && !grepl("/(evals/cases|tests)/", normalizePath(spec_path)))
     die_usage("--eval is only allowed for specs under evals/cases/ or tests/; real analyses go through checkpoints")
   if (!file.exists(spec$data$raw_path)) die_usage(paste("raw data not found:", spec$data$raw_path))
@@ -105,7 +132,8 @@ if (length(args) && args[1] == "--resume") {
   if (!file.copy(spec$data$raw_path, raw_snap)) die_usage("could not snapshot raw data")
   snap_spec <- spec; snap_spec$data$raw_path <- raw_snap
   write_yaml(snap_spec, file.path(run_dir, "input", "spec.yaml"))
-  Sys.chmod(file.path(run_dir, "input", c("raw.csv", "spec.yaml")), "0444")
+  snapshot_ledger(file.path(run_dir, "input", "ledger.jsonl"))
+  Sys.chmod(file.path(run_dir, "input", c("raw.csv", "spec.yaml", "ledger.jsonl")), "0444")
 
   # formal record of the preflight, on the snapshot (the file the run actually uses)
   if (ON[["z3"]]) {
@@ -114,6 +142,11 @@ if (length(args) && args[1] == "--resume") {
   fe <- check_formal(run_dir, "spec", contracts$formal_spec, spec_nonce, sp$code)
   if (length(fe)) die_usage(paste("formal preflight failed on the snapshot:", paste(fe, collapse = "; ")))
   Sys.chmod(file.path(run_dir, "formal", paste0("spec", c(".smt2", ".out", ".json"))), "0444")
+  lrn_nonce <- rand_hex(16)
+  lp <- call_prover("learning", file.path(run_dir, "input", "spec.yaml"), run_dir, lrn_nonce, file.path(run_dir, "learning_formal.log"))
+  le <- check_formal(run_dir, "learning", contracts$formal_learning, lrn_nonce, lp$code)
+  if (length(le)) die_usage(paste("learning check failed on the snapshot:", paste(le, collapse = "; ")))
+  Sys.chmod(file.path(run_dir, "formal", paste0("learning", c(".smt2", ".out", ".json"))), "0444")
   }
 
   ch <- code_hashes()
@@ -128,6 +161,8 @@ if (length(args) && args[1] == "--resume") {
     contracts_version = contracts$version, r_version = R.version.string, packages = package_versions(),
     solver = if (ON[["z3"]]) fromJSON(file.path(run_dir, "formal", "spec.json"))$solver else "not run (z3 disabled)",
     formal_spec = formal_digest(run_dir, "spec"),
+    ledger_md5 = md5(file.path(run_dir, "input", "ledger.jsonl")), ledger_target = ledger_target,
+    formal_learning = formal_digest(run_dir, "learning"),
     components = as.list(ON), disabled = I(names(ON)[!ON]))
   write_json(manifest, file.path(run_dir, "manifest.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA)
   resuming <- FALSE
@@ -163,6 +198,10 @@ integrity_errors <- function() {
   if (md5(spec_snap) != manifest$spec_md5) e <- c(e, "input/spec.yaml changed")
   if (code_digest() != manifest$code_digest) e <- c(e, "pipeline code changed during the run")
   if (!same_json(formal_digest(run_dir, "spec"), manifest$formal_spec)) e <- c(e, "formal/spec.* changed")
+  if (!is.null(manifest$ledger_md5) && md5(file.path(run_dir, "input", "ledger.jsonl")) != manifest$ledger_md5)
+    e <- c(e, "input/ledger.jsonl changed")
+  if (!is.null(manifest$formal_learning) && !same_json(formal_digest(run_dir, "learning"), manifest$formal_learning))
+    e <- c(e, "formal/learning.* changed")
   for (s in completed_stages()) {
     rec <- fromJSON(file.path(run_dir, "stages", paste0(s, ".json")), simplifyVector = FALSE)
     if (!same_json(outputs_digest(run_dir, stage_of(contracts, s)), rec$outputs))
@@ -322,5 +361,12 @@ for (name in todo) {
     log_event(event = "checkpoint", stage = name)
     finish("paused", sprintf("waiting for human approval of '%s' (see %s/CHECKPOINT.md)", name, run_dir))
   }
+}
+# a completed run that assessed a hypothesis adds its outcome to the knowledge ledger (framework/learn.R)
+if (!is.null(spec$hypothesis) && nzchar(manifest$ledger_target %||% "")) {
+  lr <- suppressWarnings(system2("Rscript", c("framework/learn.R", "record", shQuote(run_dir), paste0("--ledger=", shQuote(manifest$ledger_target))),
+                                 stdout = TRUE, stderr = TRUE, env = paste0("EPI_ROOT=", normalizePath("."))))
+  log_event(event = "ledger_record", ledger = manifest$ledger_target, exit_code = attr(lr, "status") %||% 0L, output = paste(lr, collapse = " "))
+  cat(paste(lr, collapse = "\n"), "\n")
 }
 finish("completed")

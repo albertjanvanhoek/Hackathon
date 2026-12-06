@@ -29,7 +29,7 @@
     a owl:Ontology ;
     dct:title "epi-pipeline ontology" ;
     dct:description "Classes and properties for a formal research question (PECO), a data dictionary and the provenance of an epi-pipeline run, aligned to schema.org, PROV-O and SKOS." ;
-    owl:versionInfo "0.3" ;
+    owl:versionInfo "0.4" ;
     dct:license <https://spdx.org/licenses/CC-BY-4.0> .
 
 # ---- research question (PECO) -----------------------------------------------------------------
@@ -69,6 +69,33 @@ epi:confidenceLevel a owl:DatatypeProperty, owl:FunctionalProperty ;
 epi:onsetDayOffset a owl:DatatypeProperty, owl:FunctionalProperty ;
     rdfs:label "onset day offset" ;
     rdfs:comment "Exposure: onset on day t+1 (offset 1); comparator: onset on day t (offset 0)." .
+
+# ---- hypothesis (v0.8) -----------------------------------------------------------------------------
+
+epi:Hypothesis a owl:Class ;
+    rdfs:subClassOf schema:Claim ;
+    owl:disjointWith epi:PecoElement ;
+    rdfs:label "hypothesis" ;
+    rdfs:comment "An expectation about the effect measure, stated before the data and fixed with the question (00_protocol/question.json: hypothesis); assessed by a fixed rule in the report." .
+
+epi:hasHypothesis a owl:ObjectProperty ;
+    rdfs:domain epi:ResearchQuestion ;
+    rdfs:label "has hypothesis" .
+
+epi:about a owl:ObjectProperty ;
+    rdfs:domain epi:Hypothesis ;
+    rdfs:label "about" ;
+    rdfs:comment "The PECO element a hypothesis makes a claim about. No range on purpose: the shapes check that it is the effect measure." .
+
+epi:rationale a owl:DatatypeProperty ;
+    rdfs:domain epi:Hypothesis ;
+    rdfs:label "rationale" ;
+    rdfs:comment "Where the expectation comes from: earlier data, a model or expert judgement." .
+
+epi:regionText a owl:DatatypeProperty, owl:FunctionalProperty ;
+    rdfs:domain epi:Hypothesis ;
+    rdfs:label "region" ;
+    rdfs:comment "The values of the effect measure the hypothesis expects, e.g. r >= 0.0495 per day." .
 
 # ---- data dictionary ----------------------------------------------------------------------------
 

@@ -27,7 +27,7 @@ include_rows <- identical(fair$row_level_data, "include")
 stages <- vapply(contracts$stages, `[[`, "", "name")
 prior <- stages[seq_len(match("package", stages) - 1)]
 stage_dir <- setNames(vapply(contracts$stages, `[[`, "", "dir"), stages)
-FORMAL_SETS <- c("spec", prior)
+FORMAL_SETS <- c("spec", "learning", prior)
 SEMANTIC_SETS <- prior[vapply(contracts$stages[match(prior, stages)], function(st) length(st$semantic) > 0, TRUE)]
 SEMANTIC_FILES <- c(".kg.nt", ".report.ttl", ".json")
 
@@ -44,7 +44,7 @@ put <- function(from, to) {                 # copy into the crate, keep the cont
 
 # ---- 1. contents --------------------------------------------------------------------------
 copied <- character(); withheld <- character()
-run_files <- c("input/spec.yaml", "input/raw.csv", "manifest.json", "log.jsonl",
+run_files <- c("input/spec.yaml", "input/raw.csv", "input/ledger.jsonl", "manifest.json", "log.jsonl",
                file.path("stages", list.files(rd("stages"))), file.path("checkpoints", list.files(rd("checkpoints"))),
                file.path("approvals", list.files(rd("approvals"))),
                unlist(lapply(stage_dir[prior], function(d) file.path(d, list.files(rd(d), recursive = TRUE)))),
@@ -175,6 +175,7 @@ mime <- function(p) switch(tolower(tools::file_ext(p)), csv = "text/csv", json =
 describe <- function(p) {
   d <- c("input/spec.yaml" = "Analysis spec as used by the run (snapshot).",
          "input/raw.csv" = "Raw linelist as received (read-only snapshot).",
+         "input/ledger.jsonl" = "Knowledge ledger as it stood when the run started (read-only snapshot): earlier hypothesis outcomes, hash-chained; the learning obligations were checked against it.",
          "manifest.json" = "Run manifest: input hashes, code digest, git commit, packages, solver.",
          "log.jsonl" = "Step log of the harness.",
          "00_protocol/question.json" = "Formal research question (PECO) with operational definitions.",
@@ -339,6 +340,11 @@ add(list(`@id` = "#action/spec/formal", `@type` = "CreateAction", name = "Z3 pre
          result = ref(paste0("formal/spec", c(".smt2", ".out", ".json"))), endTime = manifest$created,
          actionStatus = list(`@id` = "http://schema.org/CompletedActionStatus")))
 actions <- c(actions, "#action/spec/formal")
+add(list(`@id` = "#action/learning/formal", `@type` = "CreateAction", name = "Z3 obligations of the hypothesis against the knowledge ledger",
+         instrument = list(`@id` = "#z3"), object = ref(c("input/spec.yaml", "input/ledger.jsonl", "formal/theory/learning.smt2")),
+         result = ref(paste0("formal/learning", c(".smt2", ".out", ".json"))), endTime = manifest$created,
+         actionStatus = list(`@id` = "http://schema.org/CompletedActionStatus")))
+actions <- c(actions, "#action/learning/formal")
 }
 # the configuration this run used: which guard components ran (architecture.yaml)
 for (t in TOGGLES) add(list(`@id` = paste0("#component/", t), `@type` = "PropertyValue", name = t,

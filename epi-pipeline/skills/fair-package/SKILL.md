@@ -78,7 +78,7 @@ instrument typing from `contracts.yaml`, closed under OWL 2 RL (`epi.ttl` reads 
 classifies every action by its instrument). Shapes: `shapes/protocol.ttl` and `shapes/package.ttl`;
 results in `semantic/package.*` (run folder). The protocol-level checks `graph_consistent`,
 `question_peco_complete`, `peco_element_defined`, `peco_bound_to_dictionary`, `effect_measure_specified`,
-`variable_defined`, `categorical_has_code_list` and `table_has_variables` are repeated on the published
+`variable_defined`, `categorical_has_code_list`, `table_has_variables` and `hypothesis_stated` are repeated on the published
 copy, plus:
 - `root_dataset_fair`: name, description, ISO date, licence IRI, named creators (ORCID recommended: warning), keywords, profile, research question.
 - `data_entity_integrity`: every file has a well-formed sha256, a byte size, a media type and a description.

@@ -38,7 +38,8 @@ stdin_is_console <- function() {
   identical(trimws(out[1]), "False")
 }
 human_terminal <- function() {
-  open1 <- function(p, mode) tryCatch(file(p, open = mode), error = function(e) NULL, warning = function(w) NULL)
+  # raw = TRUE: without it file() reads ahead to sniff for compression, which blocks on a console
+  open1 <- function(p, mode) tryCatch(file(p, open = mode, raw = TRUE), error = function(e) NULL, warning = function(w) NULL)
   if (!IS_WINDOWS) { con <- open1("/dev/tty", "r+"); return(if (is.null(con)) NULL else list(input = con, output = con)) }
   if (!stdin_is_console()) return(NULL)
   i <- open1("CONIN$", "r"); o <- open1("CONOUT$", "w")

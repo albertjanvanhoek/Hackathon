@@ -98,6 +98,9 @@ and checked with the SHACL shapes in `framework/semantic/shapes/protocol.ttl`; r
 
 ## Decisions
 - Agent may: draft the `question:` block in the spec (text, descriptions, restrictions) from the request.
+  In the dashboard this is a conversation (`interview.md`, run by `dashboard/interview.R`): Claude, with no
+  tools and no data, asks one thing at a time, keeps a protocol card and ends with a plain-language
+  read-back. Only the human's confirmation of the read-back writes the `question:` and `hypothesis:` blocks.
 - Human decides: the question itself, at the `protocol` checkpoint, before any data is cleaned.
 
 ## Upgrade path

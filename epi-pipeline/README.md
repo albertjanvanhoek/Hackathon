@@ -119,12 +119,17 @@ itself. The PIN is kept only as a salted hash in the dashboard's memory (`framew
 five wrong tries lock the button until a restart. Press Enter instead to approve only with
 `framework/approve.R`. Both routes write the same hash-bound approval record.
 
+The question conversation runs the Claude Code program headless (`claude -p`, found on PATH or where the
+Claude desktop app installs it; `EPI_CLAUDE` overrides). Sign it in once with `claude auth login`.
+`EPI_INTERVIEW_ENGINE=mock` swaps in a scripted stand-in for testing. Conversations are kept in
+`specs/dialogues/` (not committed: they can quote anything you typed).
+
 **Analysis** is one path in five steps. A progress bar shows where an analysis is, and a *What's next*
 line names the one thing that is yours to do. Each checkpoint belongs to the step it concludes.
 
 | Step | What happens there |
 |---|---|
-| **1 Question** | the PECO question and your hypothesis (optional, stated before the data) as a checklist; a new analysis starts from a new spec. Ends with the *protocol* approval |
+| **1 Question** | a conversation with Claude (no tools, no data; `skills/epi-protocol/interview.md`) that pins down the PECO question and your hypothesis (optional, stated before the data) one question at a time, with a live protocol card, and ends with a plain-language read-back you confirm; that writes the spec. The *protocol* approval after the first stage shows the read-back next to the run's question |
 | **2 Data** | upload a linelist to `data/raw/` (read-only, not committed), match its columns, check the spec against `contracts.yaml`, start the run; then the cleaning report, flags and ledger. Ends with the *clean* approval |
 | **3 Run** | the remaining stages, each with its guard steps (script, contract, validator, Z3, OWL/SHACL), outputs, checks and logs; all proofs; `log.jsonl` and provenance. The *model* approval is the last stop |
 | **4 Results** | the finding, the estimates, the hypothesis outcome, the figures, the report and the RO-Crate |

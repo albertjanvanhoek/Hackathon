@@ -16,6 +16,7 @@
 suppressPackageStartupMessages({ library(shiny); library(bslib); library(DT) })
 ROOT <- normalizePath(Sys.getenv("EPI_ROOT", ".."), winslash = "/")
 source(file.path(ROOT, "dashboard", "helpers.R"), local = TRUE)
+source(file.path(ROOT, "dashboard", "interview.R"), local = TRUE)   # the question conversation
 
 for (d in c("outputs", "evals/runs")) dir.create(rp(d), showWarnings = FALSE, recursive = TRUE)
 addResourcePath("outputs", rp("outputs"))
@@ -103,7 +104,9 @@ PHASE_STATE_CLASS <- c(done = "ph-done", your_turn = "ph-turn", failed = "ph-fai
 # ======================================================================================
 ui <- page_navbar(
   title = "epi-pipeline", id = "nav", theme = bs_theme(version = 5, preset = "shiny"), fillable = FALSE,
-  header = tags$head(tags$style(HTML("
+  header = tags$head(
+    tags$script(HTML("document.addEventListener('keydown', function(e) { if (e.target.id === 'chat_msg' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); Shiny.setInputValue('chat_msg', e.target.value); setTimeout(function() { document.getElementById('chat_send').click(); }, 50); } });")),
+    tags$style(HTML("
     .run-item{cursor:pointer} .run-item.active{background:var(--bs-primary-bg-subtle);color:inherit;border-color:var(--bs-border-color)}
     .phase{flex:1 1 0;min-width:0;cursor:pointer;color:inherit;border:1px solid var(--bs-border-color);border-radius:.5rem;padding:.5rem .75rem;text-decoration:none}
     .phase .ph-name{font-weight:500} .phase .ph-state{font-size:.8rem}
@@ -120,6 +123,12 @@ ui <- page_navbar(
     .next-box.next-busy{border-left-color:var(--bs-primary);background:var(--bs-primary-bg-subtle)}
     .next-box.next-done{border-left-color:var(--bs-success);background:var(--bs-success-bg-subtle)}
     #spec_text{font-family:var(--bs-font-monospace);font-size:.8rem}
+    .chat{max-height:420px;overflow-y:auto;border:1px solid var(--bs-border-color);border-radius:.5rem;padding:.6rem;margin-bottom:.5rem;background:var(--bs-tertiary-bg)}
+    .msg{padding:.45rem .7rem;border-radius:.6rem;margin:.3rem 0;max-width:88%;font-size:.9rem;white-space:pre-wrap}
+    .msg-claude{background:var(--bs-body-bg);border:1px solid var(--bs-border-color)}
+    .msg-human{background:#dbe9ff;margin-left:auto}
+    .msg-system{font-size:.8rem;color:var(--bs-secondary-color);text-align:center;max-width:100%}
+    .readback{border:2px solid #f0ad4e;border-radius:.6rem;padding:.7rem;margin-bottom:.6rem;background:#fff8ec}
     .markdown-body table{font-size:.85rem} .markdown-body img{max-width:900px;width:100%}"))),
 
   nav_panel("Analysis",
@@ -138,14 +147,21 @@ ui <- page_navbar(
             nav_panel_hidden("question",
               card(card_header("Your research question"),
                 p(class = "small text-body-secondary mb-2",
-                  "Before anything runs, the question has to be precise: who it is about, what is compared, what is counted, over which period, ",
-                  "and how the answer is measured. If you expect a particular answer, state it now as a hypothesis, before you see the data."),
+                  "Before anything runs, the question has to be precise: who it is about, what is counted, over which period, ",
+                  "and how the answer is measured. If you expect a particular answer, state it now as a hypothesis, before you see the data. ",
+                  "Claude asks you one thing at a time and keeps the protocol on the right up to date; it does not see your data."),
                 layout_columns(col_widths = c(6, 6),
                   selectInput("spec_file", "Spec (the file that holds the question and the analysis choices)", choices = NULL, width = "100%"),
                   div(class = "pt-4 d-flex gap-2 flex-wrap",
-                    actionButton("spec_new", "Start a new spec", class = "btn-sm"),
-                    actionButton("spec_ask_q", "Ask Claude to help with the question", class = "btn-sm"))),
-                uiOutput("q_checklist"))),
+                    actionButton("spec_new", "Start a new spec", class = "btn-sm"))),
+                layout_columns(col_widths = c(7, 5),
+                  div(h6("Talk it through with Claude"),
+                    uiOutput("chat_log"),
+                    uiOutput("chat_readback"),
+                    textAreaInput("chat_msg", NULL, rows = 3, width = "100%", placeholder = "Type your answer… (Ctrl+Enter sends)"),
+                    div(class = "d-flex gap-2 align-items-center",
+                      actionButton("chat_send", "Send", class = "btn-sm btn-primary"), uiOutput("chat_status", inline = TRUE))),
+                  uiOutput("q_checklist")))),
             nav_panel_hidden("data",
               card(card_header("Your data"),
                 p(class = "small text-body-secondary mb-2", "A raw linelist (CSV). Uploaded files go to ", code("data/raw/"),
@@ -154,6 +170,7 @@ ui <- page_navbar(
                   tagList(
                     fileInput("upload", NULL, accept = ".csv", buttonLabel = "Upload CSV…", width = "100%"),
                     selectInput("data_file", "Data file", choices = NULL, width = "100%"),
+                    textInput("cutoff_in", "Data cutoff date (the day the data were extracted)", placeholder = "YYYY-MM-DD", width = "100%"),
                     actionButton("use_data", "Use this file in the spec", class = "btn-sm mb-2"),
                     uiOutput("data_info")),
                   uiOutput("d_checklist")),
@@ -316,7 +333,7 @@ server <- function(input, output, session) {
   new_states <- reactive({
     s <- spec_now()
     qi <- question_items(s); di <- data_items(s)
-    q_ok <- !length(missing_labels(qi)); d_ok <- !length(missing_labels(di)) && isTRUE(spec_check_now()$ok)
+    q_ok <- !length(missing_labels(qi)) && !awaiting_confirmation(); d_ok <- !length(missing_labels(di)) && isTRUE(spec_check_now()$ok)
     c(question = if (q_ok) "done" else "active", data = if (d_ok) "done" else if (q_ok) "active" else "todo",
       run = "todo", results = "todo", learn = "todo")
   })
@@ -342,9 +359,15 @@ server <- function(input, output, session) {
       s <- spec_now(); qm <- missing_labels(question_items(s)); dm <- missing_labels(data_items(s))
       chk <- spec_check_now()
       if (is.null(input$spec_file) || !nzchar(input$spec_file)) return(next_box("turn", "Choose a spec, or start a new one."))
-      if (length(qm)) return(next_box("turn", "Complete the research question.",
-        div(class = "small", "Still open: ", paste(qm, collapse = ", "), ". Edit them in the spec file below (open ",
-            em("Spec file"), "), or ask Claude to help.")))
+      d <- dlg()
+      if (!is_example() && !is.null(d) && identical(d$stage, "readback") && is.null(d$confirmed)) return(next_box("turn",
+        "Read Claude's summary of your question (left). If it is what you mean, confirm it; if not, say what to change.",
+        div(class = "small", "Confirming writes the question into your spec. You approve it once more, bound to the exact protocol, after the run's first stage.")))
+      if (length(qm)) return(next_box("turn", "Talk your question through with Claude (left).",
+        div(class = "small", "Still open: ", paste(qm, collapse = ", "), ". Claude asks one thing at a time. ",
+            "You can also edit the spec file below (open ", em("Spec file"), ").")))
+      if (awaiting_confirmation()) return(next_box("turn", "Ask Claude for the read-back of your question, then confirm it.",
+        div(class = "small", "Type for example: ", em("please read it back to me"), ".")))
       if (phase_view() == "question") return(next_box("turn", "The question is complete. Read it once more, then go to the data.",
         actionButton("goto_data", "Go to step 2: Data", class = "btn-sm btn-primary mt-1")))
       if (length(dm)) return(next_box("turn", "Complete the data step.",
@@ -648,6 +671,19 @@ server <- function(input, output, session) {
     if (!length(f)) return("")
     read_json_safe(f[which.max(file.mtime(f))])$approver %||% ""
   }
+  # the read-back the person confirmed in the question conversation, to compare with the protocol
+  agreed_readback <- function(r) {
+    src <- r$manifest$spec_source %||% ""
+    d <- if (nzchar(src)) read_json_safe(dialogue_path(basename(src))) else NULL
+    if (is.null(d$confirmed)) return(NULL)
+    snap <- tryCatch(read_yaml(file.path(r$dir, "input", "spec.yaml")), error = function(e) NULL)
+    same <- !is.null(snap) && !is.null(d$confirmed$agreed) && same_question(snap, d$confirmed$agreed)
+    div(class = "readback small", strong("The question you agreed in the conversation"),
+        sprintf(" (%s, %s):", d$confirmed$by, substr(d$confirmed$time, 1, 16)),
+        div(class = "markdown-body", HTML(md_html(d$confirmed$readback))),
+        if (!same) div(class = "text-danger", strong("The spec changed after you confirmed this read-back."),
+                       " The run's question or hypothesis differs from what you agreed: compare it with the protocol before approving."))
+  }
   approving <- reactiveVal(NULL)   # list(dir, stage) while the dialog is open
   pin_tries <- reactiveVal(0)      # so "What's next" notices a lock after five wrong PINs
   observeEvent(input$approve_open, {
@@ -660,6 +696,7 @@ server <- function(input, output, session) {
       p(sprintf("You confirm that you reviewed %s and agree with it.", CHECKPOINT_WHAT[[stage]]),
         "The approval is bound to exactly these files: if anything changes later, it no longer counts."),
       if (stage == "protocol") p(class = "small", strong("After this the research question is locked"), " for this run."),
+      if (stage == "protocol") agreed_readback(r),
       textInput("approve_by", "Your name", value = last_approver(), width = "100%"),
       textInput("approve_note", "Note (optional)", width = "100%", placeholder = "e.g. checked the PECO table against the request"),
       passwordInput("approve_pin", "Approval PIN (the one you typed in your terminal)", width = "100%"),
@@ -734,14 +771,25 @@ server <- function(input, output, session) {
   # ---------------- a new analysis: question and data ----------------
   observe(updateSelectInput(session, "spec_file", choices = spec_files(), selected = keep_or(isolate(input$spec_file), "example_outbreak.yaml")))
   spec_status <- reactiveVal(NULL)
-  observeEvent(input$spec_file, { req(input$spec_file); updateTextAreaInput(session, "spec_text", value = read_text(rp("specs", input$spec_file))); spec_status(NULL) })
+  observeEvent(input$spec_file, {
+    req(input$spec_file); txt0 <- read_text(rp("specs", input$spec_file))
+    updateTextAreaInput(session, "spec_text", value = txt0); spec_status(NULL)
+    co <- tryCatch(yaml.load(txt0)$data$cutoff_date, error = function(e) NULL)
+    updateTextInput(session, "cutoff_in", value = if (is_filled(co)) as.character(co) else "")
+  })
   spec_text_d <- debounce(reactive(input$spec_text %||% ""), 600)
   spec_now <- reactive({ s <- tryCatch(yaml.load(spec_text_d()), error = function(e) NULL); if (is.list(s)) s else list() })
   spec_check_now <- reactive(check_spec_text(spec_text_d()))
 
   output$q_checklist <- renderUI({
-    items <- question_items(spec_now())
-    tagList(h6(class = "mt-2", "Your protocol, so far"), checklist(items),
+    d <- dlg(); s <- spec_now()
+    from_talk <- !is.null(d) && !is_example() && is.null(d$confirmed) && awaiting_confirmation()
+    items <- question_items(if (from_talk) card_as_spec(d$card, s) else s)
+    open <- if (from_talk) unlist(d$open_points) else NULL
+    tagList(h6(class = "mt-2", "Your protocol, so far"),
+      if (from_talk) p(class = "small text-body-secondary mb-1", "From the conversation; written into the spec when you confirm the read-back."),
+      checklist(items),
+      if (length(open)) div(class = "small mt-2", strong("Still to talk about: "), paste(open, collapse = "; ")),
       p(class = "small text-body-secondary mt-2 mb-0", "● still to pin down · ○ optional · The research question is locked when you approve it ",
         "after the run's first stage; it cannot change afterwards."))
   })
@@ -753,7 +801,7 @@ server <- function(input, output, session) {
 
   observeEvent(input$spec_new, showModal(modalDialog(title = "Start a new spec", easyClose = TRUE,
     textInput("new_spec_id", "Short name for this analysis (letters, digits, _ and -)", placeholder = "measles_north_2026"),
-    p(class = "small text-body-secondary", "It starts as a copy of the worked example. Replace its question, data and choices with yours."),
+    p(class = "small text-body-secondary", "It starts with an empty question, which you then talk through with Claude, and the worked example's other choices."),
     footer = tagList(modalButton("Cancel"), actionButton("new_spec_ok", "Create", class = "btn-primary")))))
   observeEvent(input$new_spec_ok, {
     id <- gsub("[^A-Za-z0-9_-]", "_", trimws(input$new_spec_id))
@@ -763,12 +811,89 @@ server <- function(input, output, session) {
     else writeLines(new_spec_text(id), dest)
     removeModal()
     updateSelectInput(session, "spec_file", choices = spec_files(), selected = basename(dest))
-    accordion_panel_open("spec_acc", "spec")
   })
-  observeEvent(input$spec_ask_q, note_modal(kind = "request", text = paste0(
-    "Help me pin down the research question in specs/", input$spec_file, ": ask me what I want to know and fill in the question: block ",
-    "(population, exposure versus comparator, outcome, time frame, effect measure) and, if I expect an answer, the hypothesis: block ",
-    "with its rationale, without looking at the data.")))
+  # ---------------- the question conversation (dashboard/interview.R) ----------------
+  dlg <- reactiveVal(NULL); chat_job <- reactiveVal(NULL); chat_err <- reactiveVal(NULL)
+  is_example <- reactive(identical(input$spec_file, "example_outbreak.yaml"))
+  observeEvent(input$spec_file, {
+    req(input$spec_file)
+    s <- tryCatch(read_yaml(rp("specs", input$spec_file)), error = function(e) NULL)
+    dlg(read_dialogue(input$spec_file, s)); chat_err(NULL)
+  }, priority = -1)
+  # a conversation is going on and its result is not confirmed (or changed since)
+  awaiting_confirmation <- reactive({
+    d <- dlg(); if (is.null(d) || is_example()) return(FALSE)
+    talked <- any(vapply(d$turns, function(t) identical(t$role, "human"), TRUE))
+    talked && is.null(d$confirmed)
+  })
+  output$chat_log <- renderUI({
+    d <- dlg(); req(d)
+    if (is_example()) return(div(class = "chat small text-body-secondary",
+      "This is the worked example; its question is fixed. Press ", strong("Start a new spec"), " to talk through your own question."))
+    msgs <- lapply(d$turns, function(t) div(class = paste0("msg msg-", t$role), t$text))
+    div(class = "chat", id = "chat_box", msgs,
+        if (!is.null(chat_job())) div(class = "msg msg-claude text-body-secondary", em("Claude is thinking…")),
+        tags$script("var c=document.getElementById('chat_box'); if(c) c.scrollTop=c.scrollHeight;"))
+  })
+  output$chat_readback <- renderUI({
+    d <- dlg(); req(d, !is_example())
+    if (!is.null(d$confirmed)) return(div(class = "alert alert-success small py-2",
+      sprintf("You confirmed this question on %s (%s). It is in your spec. Keep talking to change it; you then confirm again.",
+              substr(d$confirmed$time, 1, 16), d$confirmed$by)))
+    if (!identical(d$stage, "readback") || !nzchar(d$readback %||% "")) return(NULL)
+    div(class = "readback", h6("Claude's read-back of your question"), div(class = "markdown-body small", HTML(md_html(d$readback))),
+      div(class = "d-flex gap-2 align-items-end flex-wrap mt-2",
+        textInput("chat_by", "Your name", value = keep_or(isolate(input$chat_by), last_approver()), width = "200px"),
+        actionButton("chat_yes", "Yes, this is my question", class = "btn-sm btn-success mb-3"),
+        span(class = "small text-body-secondary mb-3", "Not quite? Say what to change below.")))
+  })
+  output$chat_status <- renderUI({
+    e <- chat_err(); if (is.null(e)) return(NULL)
+    if (isTRUE(e$signed_out)) {
+      eng <- interview_engine()
+      return(div(class = "small text-danger", "Claude is not signed in for the dashboard yet. Once, in PowerShell: ",
+                 copy_box(sprintf('& "%s" auth login', gsub("/", "\\\\", eng$cmd %||% "claude"))), "then press Send again."))
+    }
+    span(class = "small text-danger", e$message %||% e)
+  })
+  observeEvent(input$chat_send, {
+    m <- trimws(input$chat_msg %||% ""); d <- dlg()
+    if (!is.null(chat_job())) { showNotification("Claude is still answering; send this when the reply is there.", type = "warning"); return() }
+    req(nzchar(m), d)
+    if (is_example()) { showNotification("Start a new spec first: the worked example is the template.", type = "warning"); return() }
+    d <- add_turn(d, "human", m); d$confirmed <- NULL
+    write_dialogue(d); dlg(d); updateTextAreaInput(session, "chat_msg", value = ""); chat_err(NULL)
+    chat_job(tryCatch(start_interview_turn(d), error = function(e) { chat_err(list(message = conditionMessage(e))); NULL }))
+  })
+  observe(updateActionButton(session, "chat_send", label = if (is.null(chat_job())) "Send" else "Claude is answering…",
+                             disabled = !is.null(chat_job())))
+  observe({
+    job <- chat_job(); req(job)
+    if (job$process$is_alive()) {
+      if (difftime(Sys.time(), job$started, units = "secs") < 240) { invalidateLater(700); return() }
+      job$process$kill(); chat_job(NULL); chat_err(list(message = "Claude took too long to answer; press Send again.")); return()
+    }
+    r <- finish_interview_turn(job); chat_job(NULL)
+    if (!isTRUE(r$ok)) { chat_err(r); return() }
+    res <- r$result; d <- isolate(dlg())
+    d <- add_turn(d, "claude", res$reply)
+    d$card <- merge_card(empty_card(), res$card %||% list()); d$stage <- res$stage %||% "interviewing"
+    d$readback <- res$readback %||% ""; d$open_points <- res$open_points %||% list()
+    write_dialogue(d); dlg(d)
+  })
+  observeEvent(input$chat_yes, {
+    d <- dlg(); req(d, identical(d$stage, "readback"), !is_example())
+    by <- trimws(input$chat_by %||% "")
+    if (!nzchar(by)) { showNotification("Give your name.", type = "warning"); return() }
+    new <- apply_card_to_spec(input$spec_text, d$card)
+    writeLines(new, rp("specs", input$spec_file), useBytes = TRUE)
+    updateTextAreaInput(session, "spec_text", value = new)
+    d$confirmed <- list(by = by, time = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"), readback = d$readback, agreed = agreed_part(yaml.load(new)),
+                        spec_md5 = unname(tools::md5sum(rp("specs", input$spec_file))))
+    d <- add_turn(d, "system", sprintf("%s confirmed the read-back; the question is written into specs/%s.", by, input$spec_file))
+    write_dialogue(d); dlg(d)
+    showNotification("Your question is in the spec. Next: your data.", type = "message")
+  })
 
   observe(updateSelectInput(session, "data_file", choices = data_files(), selected = keep_or(isolate(input$data_file), data_files()[1])))
   observeEvent(input$upload, {
@@ -783,7 +908,13 @@ server <- function(input, output, session) {
   output$data_preview <- renderDT(datatable(head(data_df(), 200), rownames = FALSE, class = "compact", options = list(pageLength = 8, scrollX = TRUE, dom = "tip")))
   observeEvent(input$use_data, {
     req(input$data_file)
-    updateTextAreaInput(session, "spec_text", value = set_spec_data(input$spec_text, input$data_file))
+    new <- set_spec_data(input$spec_text, input$data_file)
+    co <- trimws(input$cutoff_in %||% "")
+    if (nzchar(co)) {
+      if (is.na(as.Date(co, optional = TRUE))) { showNotification("The cutoff date must be YYYY-MM-DD.", type = "warning"); return() }
+      new <- sub('(?m)^(  cutoff_date:\\s*)[^#\n]*', paste0('\\1"', co, '"         '), new, perl = TRUE)
+    }
+    updateTextAreaInput(session, "spec_text", value = new)
     showNotification("The spec now points at this file, with the columns matched where the names were recognised. Save it before running.", type = "message", duration = 6)
   })
 

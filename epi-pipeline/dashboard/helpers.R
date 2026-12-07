@@ -310,7 +310,7 @@ question_items <- function(s) {
                          if (identical(fw, "auto")) "chosen automatically from the data" else paste(unlist(fw), collapse = " to "))),
     list(label = "Effect measure", ok = is_filled(q$effect_measure),
          value = sprintf("%s, with a %s%% interval", if (em %in% names(EFFECT_PLAIN)) EFFECT_PLAIN[[em]] else em, 100 * (q$confidence_level %||% 0.95))),
-    list(label = "Hypothesis", optional = TRUE, ok = !is.null(h) && is_filled(h$statement) && length(h$region) > 0,
+    list(label = "Hypothesis", optional = TRUE, ok = !is.null(h) && is_filled(h$statement) && length(unlist(h$region)) > 0,
          value = if (is.null(h)) "None stated. Without one the analysis is descriptive: it estimates, but tests no expectation."
                  else sprintf("%s (%s). Why you expect it: %s", txt(h$statement), region_text(h$region), txt(h$rationale %||% "not given"))))
 }
@@ -366,7 +366,11 @@ set_spec_data <- function(text, data_file) {
 new_spec_text <- function(id) {
   L <- readLines(rp("specs", "example_outbreak.yaml"), warn = FALSE)
   L <- sub("^(\\s*id:\\s*)example_outbreak\\b", paste0("\\1", id), L)
-  c(sprintf("# Spec for '%s', started from specs/example_outbreak.yaml: replace the example's question, data and choices with yours.", id), L)
+  L <- sub("^(  cutoff_date:\\s*)[^#]*", "\\1\"to be filled in\"   ", L)
+  L <- c(sprintf("# Spec for '%s', started from specs/example_outbreak.yaml: the question is agreed in the question conversation; replace the data and choices with yours.", id), L)
+  # the example's question is not yours: start from an empty one (dashboard/interview.R)
+  blank <- modifyList(empty_card(), list(title = "to be filled in", disease = "to be filled in"))
+  strsplit(apply_card_to_spec(paste(L, collapse = "\n"), blank), "\n", fixed = TRUE)[[1]]
 }
 
 # a first draft from the example spec, with the column mapping guessed from the header

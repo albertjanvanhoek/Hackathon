@@ -10,7 +10,8 @@
 #   cd epi-pipeline
 #   Rscript dashboard/start.R            # http://127.0.0.1:8787
 #
-# Approvals stay human-only in a terminal (framework/approve.R); the dashboard shows the command.
+# Approvals stay human-only: an Approve button behind the PIN the human chose in their terminal when
+# starting the dashboard (dashboard/start.R, framework/approval.R), or framework/approve.R in a terminal.
 
 suppressPackageStartupMessages({ library(shiny); library(bslib); library(DT) })
 ROOT <- normalizePath(Sys.getenv("EPI_ROOT", ".."), winslash = "/")
@@ -372,13 +373,23 @@ server <- function(input, output, session) {
         actionButton("run_resume", "Continue the run", class = "btn-sm btn-primary mt-1")))
       rel <- sub(paste0("^", ROOT, "/"), "", normalizePath(r$dir, winslash = "/"))
       ph <- phase_of_stage(stage)
-      return(next_box("turn", sprintf("Your turn: review %s, then approve it.", CHECKPOINT_WHAT[[stage]]),
-        if (phase_view() != ph) actionLink("goto_review", sprintf("Show what to review (step %d: %s)", match(ph, names(PHASES)), PHASES[[ph]])),
-        div(class = "small mt-2", "When you agree, approve it in your own terminal (PowerShell). Paste this command, replacing ",
-            code("Your Name"), " inside the quotes:"),
+      review <- if (phase_view() != ph) actionLink("goto_review", sprintf("Show what to review (step %d: %s)", match(ph, names(PHASES)), PHASES[[ph]]))
+      terminal_way <- tagList(
         copy_box(human_cmd(sprintf('framework/approve.R %s %s --by "Your Name"', rel, stage))),
-        div(class = "small text-body-secondary", "It then asks you to type the word ", code(stage),
-            ". After that, this page offers a button to continue the run.")))
+        div(class = "small text-body-secondary", "Replace ", code("Your Name"), " inside the quotes. It then asks you to type the word ",
+            code(stage), ". After that, this page offers a button to continue the run."))
+      pin_tries(); pin <- pin_state()
+      if (pin == "on") return(next_box("turn", sprintf("Your turn: review %s, then approve it.", CHECKPOINT_WHAT[[stage]]),
+        review,
+        div(class = "mt-2", actionButton("approve_open", sprintf("Approve the %s…", STAGE_PLAIN[[stage]]), class = "btn-sm btn-primary"),
+            span(class = "small text-body-secondary ms-2", "asks for the PIN you chose when you started the dashboard; the run then continues by itself"))))
+      return(next_box("turn", sprintf("Your turn: review %s, then approve it.", CHECKPOINT_WHAT[[stage]]),
+        review,
+        div(class = "small mt-2", if (pin == "locked") tagList(strong("Approving here is locked"), " after five wrong PINs (restart the dashboard to unlock). ")
+            else tagList("To approve with a button here, start the dashboard yourself from PowerShell and choose a PIN ",
+                         "(stop the dashboard that is running now first):", copy_box(human_cmd("dashboard/start.R"))),
+            "Or approve in your own terminal (PowerShell) with this command:"),
+        terminal_way))
     }
     if (r$status == "completed") {
       if (phase_view() != "learn") return(next_box("done", "Finished. Read what it found, then see what it adds to what you knew.",
@@ -630,6 +641,43 @@ server <- function(input, output, session) {
                     strong(x$kind), " · ", note_target(x), " · ", x$created),
                 p(class = "mt-1 mb-1", x$text), if (nzchar(x$response %||% "")) div(class = "text-success", "Claude: ", x$response))))
   }
+
+  # ---------------- approving in the dashboard (PIN from dashboard/start.R) ----------------
+  last_approver <- function() {
+    f <- Sys.glob(file.path(ROOT, "outputs", "*", "approvals", "*.json"))
+    if (!length(f)) return("")
+    read_json_safe(f[which.max(file.mtime(f))])$approver %||% ""
+  }
+  approving <- reactiveVal(NULL)   # list(dir, stage) while the dialog is open
+  pin_tries <- reactiveVal(0)      # so "What's next" notices a lock after five wrong PINs
+  observeEvent(input$approve_open, {
+    r <- run(); req(r, identical(r$status, "paused"))
+    stage <- tail(unlist(r$status_file$completed_stages), 1)
+    approving(list(dir = r$dir, stage = stage))
+    showModal(modalDialog(
+      title = sprintf("Approve the %s", STAGE_PLAIN[[stage]]),
+      p(strong(r$title)), p(class = "small text-body-secondary mb-2", basename(r$dir)),
+      p(sprintf("You confirm that you reviewed %s and agree with it.", CHECKPOINT_WHAT[[stage]]),
+        "The approval is bound to exactly these files: if anything changes later, it no longer counts."),
+      if (stage == "protocol") p(class = "small", strong("After this the research question is locked"), " for this run."),
+      textInput("approve_by", "Your name", value = last_approver(), width = "100%"),
+      textInput("approve_note", "Note (optional)", width = "100%", placeholder = "e.g. checked the PECO table against the request"),
+      passwordInput("approve_pin", "Approval PIN (the one you typed in your terminal)", width = "100%"),
+      uiOutput("approve_msg"),
+      footer = tagList(modalButton("Cancel"), actionButton("approve_go", "Approve and continue the run", class = "btn-primary")),
+      easyClose = FALSE))
+  })
+  approve_msg <- reactiveVal(NULL)
+  output$approve_msg <- renderUI({ m <- approve_msg(); if (!is.null(m)) div(class = "alert alert-danger small py-2 mb-0", m) })
+  observeEvent(input$approve_go, {
+    a <- approving(); req(a)
+    res <- approve_in_dashboard(a$dir, a$stage, input$approve_by, input$approve_note, input$approve_pin)
+    updateTextInput(session, "approve_pin", value = ""); pin_tries(pin_tries() + 1)
+    if (!isTRUE(res$ok)) { approve_msg(paste0("Not approved: ", res$message, ".")); return() }
+    approve_msg(NULL); approving(NULL); removeModal()
+    start_job("run", c("run_pipeline.R", "--resume", sub(paste0("^", ROOT, "/"), "", normalizePath(a$dir, winslash = "/"))), "resume")
+    showNotification(sprintf("Approved the %s. The run continues.", STAGE_PLAIN[[a$stage]]), type = "message", duration = 8)
+  })
 
   observeEvent(input$run_resume, {
     r <- run(); req(r)

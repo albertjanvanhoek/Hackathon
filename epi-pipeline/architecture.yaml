@@ -107,7 +107,7 @@ components:
     checks: a named person reviewed exactly these artifacts
     guarantees: [Q4]
     toggle: null            # evaluation runs have no checkpoints by design; real analyses always have them
-    implemented_by: [framework/approve.R, run_pipeline.R]
+    implemented_by: [framework/approve.R, framework/approval.R, run_pipeline.R]
     status: active
 
   - id: package_stage

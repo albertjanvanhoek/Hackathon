@@ -70,8 +70,8 @@ requirements:
   - id: Q4
     group: question
     text: The question is fixed before any data is processed - the protocol stage reads only the spec, and a human approves it at a hash-bound checkpoint.
-    implemented_by: [contracts.yaml, skills/epi-protocol/scripts/run.R, run_pipeline.R, framework/approve.R]
-    verified_by: [probe:approval_requires_terminal, probe:resume_after_output_change, probe:formal_result_changed_at_checkpoint]
+    implemented_by: [contracts.yaml, skills/epi-protocol/scripts/run.R, run_pipeline.R, framework/approve.R, framework/approval.R, dashboard/start.R]
+    verified_by: [probe:approval_requires_terminal, probe:dashboard_approval_requires_pin, probe:resume_after_output_change, probe:formal_result_changed_at_checkpoint]
   - id: Q5
     group: question
     text: The computation follows the question - the population restriction is applied, and Z3 proves that the counts equal the formal population predicate evaluated over the cleaned records.

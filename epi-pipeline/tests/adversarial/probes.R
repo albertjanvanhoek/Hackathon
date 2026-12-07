@@ -179,6 +179,21 @@ probe("approval_requires_terminal", stage = "harness", finding = "F02", "approve
   list(ok = r$code == 2 && a$code == 1 && any(grepl("terminal", a$out)) && !file.exists(file.path(r$run_dir, "approvals", "protocol.json")),
        detail = sprintf("run exit %d, approve exit %d", r$code, a$code))
 })
+probe("dashboard_approval_requires_pin", stage = "harness", finding = "F02", "the dashboard's Approve route refuses without the session PIN and locks after five wrong PINs", function() {
+  r <- run_harness(REAL_SPEC)
+  f <- tempfile(fileext = ".R")
+  writeLines(c('source("framework/lib.R"); source("framework/approval.R"); d <- commandArgs(TRUE)[1]',
+               'no_pin <- approve_with_pin(d, "protocol", "probe", "", "1234")$ok',                     # no PIN chosen in a terminal
+               'options(epi.approval_pin = list(salt = "s", hash = pin_hash("right-pin", "s")))',
+               'wrong <- vapply(1:5, function(i) approve_with_pin(d, "protocol", "probe", "", "guess")$ok, TRUE)',
+               'locked <- approve_with_pin(d, "protocol", "probe", "", "right-pin")$ok',                # locked after five wrong
+               'cat(sprintf("RESULT %s %s %s %s
+", no_pin, any(wrong), locked, file.exists(file.path(d, "approvals", "protocol.json"))))'), f)
+  a <- run_r(f, r$run_dir)
+  res <- strsplit(sub("^RESULT ", "", grep("^RESULT", a$out, value = TRUE)), " ")[[1]]
+  list(ok = r$code == 2 && identical(res, rep("FALSE", 4)),
+       detail = sprintf("run exit %d; no PIN / wrong / locked / approval file: %s", r$code, paste(res, collapse = " ")))
+})
 probe("resume_without_approval", stage = "harness", finding = "F02", "resume stays paused without an approval record", function() {
   r <- run_harness(REAL_SPEC); s <- run_r("run_pipeline.R", c("--resume", r$run_dir))
   list(ok = r$code == 2 && s$code == 2, detail = sprintf("run exit %d, resume exit %d", r$code, s$code))

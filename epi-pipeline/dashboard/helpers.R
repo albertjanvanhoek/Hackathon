@@ -221,6 +221,12 @@ data_files <- function() sort(list.files(rp("data", "raw"), pattern = "\\.(csv|C
 spec_files <- function() sort(list.files(rp("specs"), pattern = "\\.ya?ml$"))
 
 source(rp("framework", "lib.R"), local = (LIB <- new.env()))
+source(rp("framework", "approval.R"), local = LIB)   # the Approve button (PIN chosen in the terminal by dashboard/start.R)
+pin_state <- function() LIB$pin_state()              # "on", "off" or "locked"
+approve_in_dashboard <- function(dir, stage, by, note, pin) {
+  old <- setwd(ROOT); on.exit(setwd(old))
+  tryCatch(LIB$approve_with_pin(dir, stage, by, note, pin), error = function(e) list(ok = FALSE, message = conditionMessage(e)))
+}
 check_spec_text <- function(text) {
   spec <- tryCatch(yaml.load(text), error = function(e) e)
   if (inherits(spec, "error")) return(list(ok = FALSE, errors = paste("YAML error:", conditionMessage(spec))))

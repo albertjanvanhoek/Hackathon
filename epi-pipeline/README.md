@@ -67,7 +67,7 @@ spec ─► preflight ─► protocol ─► clean ─► analyse ─► model �
 | **Architecture model** (v0.4) | `architecture.yaml`, `framework/check_architecture.R` | every component, what it checks and guarantees, which can be switched off and who audits it; Z3 proves the model agrees with the harness. Evaluation runs can `--disable` components; a disabled guard is declared in the manifest and crate, and auditors check against it. |
 | **Semantic layer** (v0.3) | `framework/semantic/` | OWL 2 RL ontology (`epi.ttl`), knowledge graph built from upstream sources (`kg.py`), SHACL shapes on the question (`protocol`) and the crate (`package`), consistency and non-vacuity guards; results bound like Z3's, and checked by Z3. |
 | **Harness** | `run_pipeline.R`, `framework/lib.R` | spec preflight (schema + Z3); read-only input snapshot; a stage passes only with exit 0 **and** a fresh passing `validation.json` **and** a fresh `formal/<stage>.json` with every obligation discharged; integrity of inputs, code, validated outputs and formal results after every stage; unique run ids; manifest. |
-| **Approvals** | `framework/approve.R` | human-only (terminal confirmation); bound to hashes of inputs, spec, code, reviewed outputs and their Z3 results; `--resume` refuses on any mismatch. `--eval` is refused for real specs. |
+| **Approvals** | `framework/approve.R`, `framework/approval.R` | human-only (terminal confirmation, or the dashboard's Approve button behind a PIN chosen in the terminal); bound to hashes of inputs, spec, code, reviewed outputs and their Z3 results; `--resume` refuses on any mismatch. `--eval` is refused for real specs. |
 | **FAIR package** | `skills/fair-package` | RO-Crate 1.2 with dataset, data dictionary, research materials, provenance metadata and the Z3 formalisation; validated and formally verified like any stage. |
 
 Plus the tool-use policy (`framework/TOOL_POLICY.md`, `framework/guardrails/`). Measurement:
@@ -113,6 +113,12 @@ Beside the per-run `dashboard.html` (v0.5, observe only), an interactive review 
 Rscript dashboard/start.R          # http://127.0.0.1:8787  (needs shiny, bslib, DT, commonmark, processx)
 ```
 
+At start it asks, in your terminal, for an **approval PIN** for this session. With it, each checkpoint
+has an *Approve* button: you give your name, an optional note and the PIN, and the run continues by
+itself. The PIN is kept only as a salted hash in the dashboard's memory (`framework/approval.R`) and
+five wrong tries lock the button until a restart. Press Enter instead to approve only with
+`framework/approve.R`. Both routes write the same hash-bound approval record.
+
 **Analysis** is one path in five steps. A progress bar shows where an analysis is, and a *What's next*
 line names the one thing that is yours to do. Each checkpoint belongs to the step it concludes.
 
@@ -131,7 +137,7 @@ checks, adversarial probes, scored evaluation cases, scoreboard, history, calibr
 
 The loop: run → review → leave notes → ask the agent to *handle the dashboard notes*
 (orchestrator skill, Mode 3) → check the new run and the evaluation history → mark notes done →
-a human promotes the baseline and merges. Approvals and baseline promotion stay human-only, in a terminal.
+a human promotes the baseline and merges. Approvals (PIN or terminal) and baseline promotion stay human-only.
 
 **Windows:** R need not be on PATH; `framework/lib.R` adds R, winget's Z3 and Git's `sha256sum`, uses
 `python` where `python3` is only the Microsoft Store stub, passes environment variables without
@@ -218,7 +224,7 @@ if the share of cases with a known onset date changes over the fit window, the v
 | Finding | Change | Probe(s) |
 |---|---|---|
 | F01 ratchet accepts broken runs | accepted `evals/baseline.json` (human promotion only), required set in `evals/expected.yaml`, failed runs always fail | `score_retry_broken`, `score_removed_case` |
-| F02 approval not bound to artifacts | approval records with hashes; resume of the same run; terminal confirmation; `--eval` restricted | `approval_requires_terminal`, `resume_without_approval`, `resume_after_output_change`, `eval_mode_on_real_spec` |
+| F02 approval not bound to artifacts | approval records with hashes; resume of the same run; terminal confirmation; `--eval` restricted | `approval_requires_terminal`, `dashboard_approval_requires_pin`, `resume_without_approval`, `resume_after_output_change`, `eval_mode_on_real_spec` |
 | F03 exit code overrides verdict | harness checks `validation.json`: present, nonce, verdict, every required check | `validator_missing_json`, `validator_false_verdict`, `validator_stale_json` |
 | F04 totals mistaken for correctness | validators recompute per date / week / record from upstream; harness checks output columns | `clean_drop_case`, `analyse_reverse_daily`, `analyse_reverse_weekly`, `contract_column_violation` |
 | F05 negative halving-time bound | `duration_from_r()` handles every sign pattern; validator re-derives durations | `model_halving_crosses_zero` |

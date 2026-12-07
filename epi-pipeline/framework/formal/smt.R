@@ -98,6 +98,15 @@ lint_theory <- function(lines) {
   errs
 }
 
+# On Windows, winget installs Z3 without putting it on PATH; scripts run on their own
+# (framework/learn.R status) do not source framework/lib.R, so look for it here as well.
+if (.Platform$OS.type == "windows" && !nzchar(Sys.which("z3"))) local({
+  la <- Sys.getenv("LOCALAPPDATA")
+  d <- c(file.path(la, "Microsoft", "WinGet", "Links"),
+         Sys.glob(file.path(la, "Microsoft", "WinGet", "Packages", "Microsoft.Z3_*", "*", "bin")))
+  d <- d[dir.exists(d)]
+  if (length(d)) Sys.setenv(PATH = paste(c(Sys.getenv("PATH"), d), collapse = .Platform$path.sep))
+})
 z3_path <- function() Sys.which("z3")
 z3_version <- function() {
   if (!nzchar(z3_path())) return(NA_character_)

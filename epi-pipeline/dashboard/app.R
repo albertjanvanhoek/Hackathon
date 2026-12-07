@@ -1,5 +1,11 @@
-# epi-pipeline dashboard: provide data, run the pipeline, follow progress, inspect every
-# stage's checks and outputs, run the evaluations, and leave review notes for the agent.
+# epi-pipeline dashboard. One path through an analysis, in five steps:
+#   1 Question  what you want to know (the PECO question and your hypothesis); ends with the protocol approval
+#   2 Data      your linelist and how its columns map; ends with the cleaning approval
+#   3 Run       the pipeline's stages, each checked; the model approval is the last stop
+#   4 Results   what it found
+#   5 Learn     what it adds to what was known (the knowledge ledger), and the next analysis
+# The progress bar shows where you are; "What's next" names the one thing that is yours to do.
+# Workshop (top menu): evaluations, skills, knowledge and review notes, for improving the pipeline.
 #
 #   cd epi-pipeline
 #   Rscript dashboard/start.R            # http://127.0.0.1:8787
@@ -78,130 +84,189 @@ human_cmd <- function(...) {
 copy_box <- function(cmd) div(class = "d-flex gap-2 align-items-start mb-2",
   tags$pre(class = "small bg-dark text-light p-2 rounded flex-grow-1 mb-0", style = "white-space:pre-wrap", cmd),
   tags$button(class = "btn btn-sm btn-outline-secondary", onclick = sprintf("navigator.clipboard.writeText(%s)", toJSON(cmd, auto_unbox = TRUE)), "Copy"))
+pick_js <- function(input_id, value) sprintf("Shiny.setInputValue('%s', %s, {priority: 'event'}); return false;", input_id, toJSON(value, auto_unbox = TRUE))
+
+# a checklist of protocol or data items: green when pinned down
+checklist <- function(items) tags$table(class = "table table-sm mb-0", tags$tbody(lapply(items, function(it) {
+  mark <- if (it$ok) span(class = "text-success", "✓") else if (isTRUE(it$optional)) span(class = "text-body-tertiary", "○") else span(class = "text-warning", "●")
+  tags$tr(tags$td(style = "width:1.5rem", mark), tags$th(class = "fw-normal text-nowrap pe-3", style = "width:12rem", it$label,
+                                                      if (isTRUE(it$optional)) span(class = "small text-body-secondary", " (optional)")),
+          tags$td(class = if (!it$ok) "text-body-secondary", if (it$ok || isTRUE(it$optional)) it$value else "not filled in yet"))
+})))
+keep_or <- function(x, default) if (is.null(x) || !nzchar(x)) default else x
+missing_labels <- function(items) vapply(Filter(function(it) !it$ok && !isTRUE(it$optional), items), `[[`, "", "label")
+
+PHASE_STATE_TEXT <- c(done = "done", your_turn = "your turn", failed = "stopped", active = "in progress", ready = "ready", todo = "not yet")
+PHASE_STATE_CLASS <- c(done = "ph-done", your_turn = "ph-turn", failed = "ph-failed", active = "ph-active", ready = "ph-ready", todo = "ph-todo")
 
 # ======================================================================================
 ui <- page_navbar(
   title = "epi-pipeline", id = "nav", theme = bs_theme(version = 5, preset = "shiny"), fillable = FALSE,
   header = tags$head(tags$style(HTML("
-    .run-item{cursor:pointer} .run-item.active{background:var(--bs-primary-bg-subtle)}
-    .stage-step{flex:1;min-width:120px} .stage-step .bar{height:6px;border-radius:3px}
+    .run-item{cursor:pointer} .run-item.active{background:var(--bs-primary-bg-subtle);color:inherit;border-color:var(--bs-border-color)}
+    .phase{flex:1 1 0;min-width:0;cursor:pointer;color:inherit;border:1px solid var(--bs-border-color);border-radius:.5rem;padding:.5rem .75rem;text-decoration:none}
+    .phase .ph-name{font-weight:500} .phase .ph-state{font-size:.8rem}
+    .phase.ph-done{border-color:var(--bs-success-border-subtle)} .phase.ph-done .ph-state{color:var(--bs-success-text-emphasis)}
+    .phase.ph-turn{border-color:var(--bs-warning);background:var(--bs-warning-bg-subtle)} .phase.ph-turn .ph-state{color:var(--bs-warning-text-emphasis);font-weight:500}
+    .phase.ph-failed{border-color:var(--bs-danger);background:var(--bs-danger-bg-subtle)} .phase.ph-failed .ph-state{color:var(--bs-danger-text-emphasis)}
+    .phase.ph-active .ph-state{color:var(--bs-primary-text-emphasis)} .phase.ph-ready .ph-state{color:var(--bs-success-text-emphasis)}
+    .phase.ph-todo{color:var(--bs-tertiary-color)} .phase.ph-locked{cursor:default}
+    .phase.ph-view{box-shadow:inset 0 -3px 0 var(--bs-primary)}
+    .stage-pill{cursor:pointer}
+    .next-box{border-left:4px solid var(--bs-secondary);border-radius:0;padding:.75rem 1rem;background:var(--bs-tertiary-bg);margin-bottom:1rem}
+    .next-box.next-turn{border-left-color:var(--bs-warning);background:var(--bs-warning-bg-subtle)}
+    .next-box.next-failed{border-left-color:var(--bs-danger);background:var(--bs-danger-bg-subtle)}
+    .next-box.next-busy{border-left-color:var(--bs-primary);background:var(--bs-primary-bg-subtle)}
+    .next-box.next-done{border-left-color:var(--bs-success);background:var(--bs-success-bg-subtle)}
     #spec_text{font-family:var(--bs-font-monospace);font-size:.8rem}
     .markdown-body table{font-size:.85rem} .markdown-body img{max-width:900px;width:100%}"))),
-  nav_panel("Runs",
+
+  nav_panel("Analysis",
     layout_sidebar(
-      sidebar = sidebar(width = 360, title = "Runs",
-        checkboxInput("show_evals", "Show evaluation runs (evals/runs)", FALSE),
-        uiOutput("run_list")),
-      uiOutput("run_view"))),
-  nav_panel("New run",
-    layout_columns(col_widths = c(5, 7),
-      card(card_header("1 · Data"),
-        p(class = "small text-body-secondary", "A raw linelist (CSV). Uploaded files go to ", code("data/raw/"),
-          ", are never edited, and are not committed to git."),
-        fileInput("upload", NULL, accept = ".csv", buttonLabel = "Upload CSV…"),
-        selectInput("data_file", "Data file", choices = NULL),
-        uiOutput("data_info"),
-        DTOutput("data_preview")),
-      card(card_header("2 · Spec  →  3 · Run"),
-        p(class = "small text-body-secondary", "The spec maps your columns and sets the analysis choices. ",
-          "See ", code("skills/epi-pipeline/SKILL.md"), " (Mode 1)."),
-        layout_columns(col_widths = c(6, 6),
-          selectInput("spec_file", "Spec", choices = NULL),
-          div(class = "pt-4 d-flex gap-2 flex-wrap",
-            actionButton("spec_draft", "Draft spec for this data", class = "btn-sm"),
-            actionButton("spec_ask", "Ask Claude to draft it", class = "btn-sm"))),
-        textAreaInput("spec_text", NULL, rows = 22, width = "100%"),
-        div(class = "d-flex gap-2 mb-2",
-          actionButton("spec_check", "Check spec", class = "btn-sm btn-outline-primary"),
-          actionButton("spec_save", "Save spec", class = "btn-sm btn-outline-primary"),
-          actionButton("run_start", "Start run", class = "btn-sm btn-primary")),
-        uiOutput("spec_result"),
-        uiOutput("run_job")))),
-  nav_panel("Evaluate",
-    layout_columns(col_widths = c(4, 8),
-      card(card_header("Run checks"),
-        p(class = "small text-body-secondary", "Mode 2 of the orchestrator skill: run these after every change."),
-        actionButton("job_lint", "Lint skills and theories (seconds)", class = "btn-sm mb-2 w-100"),
-        actionButton("job_req", "Z3: requirements traced (seconds)", class = "btn-sm mb-2 w-100"),
-        actionButton("job_arch", "Z3: architecture model (seconds)", class = "btn-sm mb-2 w-100"),
-        textInput("score_label", "Label for this evaluation", ""),
-        actionButton("job_score", "Score evaluation cases (~1 min)", class = "btn-sm btn-primary mb-2 w-100"),
-        actionButton("job_probes", "Adversarial probes (~10 min)", class = "btn-sm mb-2 w-100"),
-        hr(),
-        h6("Baseline"),
-        uiOutput("baseline_info")),
-      navset_card_tab(id = "eval_tabs",
-        nav_panel("Output", uiOutput("eval_job")),
-        nav_panel("Scoreboard", uiOutput("scoreboard")),
-        nav_panel("History", plotOutput("history_plot", height = "260px"), DTOutput("history_table")),
-        nav_panel("Calibration", uiOutput("calibration"))))),
-  nav_panel("Skills",
-    layout_sidebar(
-      sidebar = sidebar(width = 260,
-        radioButtons("skill", "Skill", choices = basename(list.dirs(rp("skills"), recursive = FALSE))),
-        actionButton("skill_note", "Note on this skill", class = "btn-sm"),
-        hr(), uiOutput("git_info")),
-      navset_card_tab(id = "skill_tabs",
-        nav_panel("SKILL.md", uiOutput("skill_md")),
-        nav_panel("run.R", uiOutput("skill_run")),
-        nav_panel("validate.R", uiOutput("skill_validate")),
-        nav_panel("Changes", uiOutput("skill_diff")),
-        nav_panel("History", uiOutput("skill_log"))))),
-  nav_panel("Knowledge",
-    layout_columns(col_widths = c(7, 5),
-      card(card_header("Hypotheses tested so far (knowledge/ledger.jsonl)"),
-        p(class = "small text-body-secondary", "Every completed analysis whose spec states a hypothesis adds one hash-chained line. ",
-          "A revised hypothesis (version 2, 3, …) is only admitted if Z3 shows it accounts for every earlier run of its lineage ",
-          "and can still be contradicted. Written by the harness only."),
-        uiOutput("ledger")),
-      card(card_header("Current theory (knowledge/THEORY.md)"), uiOutput("theory")))),
-  nav_panel(uiOutput("notes_tab_title", inline = TRUE), value = "Notes",
-    layout_columns(col_widths = c(7, 5),
-      card(card_header(div(class = "d-flex justify-content-between align-items-center",
-             "Review notes", div(class = "d-flex gap-2",
-               selectInput("notes_filter", NULL, c("open + in progress" = "active", "all" = "all", "done" = "done"), width = "180px"),
-               actionButton("note_general", "New note", class = "btn-sm")))),
-        DTOutput("notes_table")),
-      card(card_header("Note"), uiOutput("note_detail")))),
+      sidebar = sidebar(width = 320, title = "Your analyses",
+        actionButton("new_analysis", "Start a new analysis", class = "btn-sm btn-primary w-100"),
+        uiOutput("run_list"),
+        checkboxInput("show_evals", "Show test runs (evaluation cases)", FALSE)),
+      uiOutput("analysis_header"),
+      uiOutput("phase_bar"),
+      uiOutput("whats_next"),
+      navset_hidden(id = "main",
+        # ---- a new analysis: Question and Data are filled in here, then the run starts ----
+        nav_panel_hidden("new",
+          navset_hidden(id = "new_step",
+            nav_panel_hidden("question",
+              card(card_header("Your research question"),
+                p(class = "small text-body-secondary mb-2",
+                  "Before anything runs, the question has to be precise: who it is about, what is compared, what is counted, over which period, ",
+                  "and how the answer is measured. If you expect a particular answer, state it now as a hypothesis, before you see the data."),
+                layout_columns(col_widths = c(6, 6),
+                  selectInput("spec_file", "Spec (the file that holds the question and the analysis choices)", choices = NULL, width = "100%"),
+                  div(class = "pt-4 d-flex gap-2 flex-wrap",
+                    actionButton("spec_new", "Start a new spec", class = "btn-sm"),
+                    actionButton("spec_ask_q", "Ask Claude to help with the question", class = "btn-sm"))),
+                uiOutput("q_checklist"))),
+            nav_panel_hidden("data",
+              card(card_header("Your data"),
+                p(class = "small text-body-secondary mb-2", "A raw linelist (CSV). Uploaded files go to ", code("data/raw/"),
+                  ", are never edited, and are not committed to git."),
+                layout_columns(col_widths = c(5, 7),
+                  tagList(
+                    fileInput("upload", NULL, accept = ".csv", buttonLabel = "Upload CSV…", width = "100%"),
+                    selectInput("data_file", "Data file", choices = NULL, width = "100%"),
+                    actionButton("use_data", "Use this file in the spec", class = "btn-sm mb-2"),
+                    uiOutput("data_info")),
+                  uiOutput("d_checklist")),
+                DTOutput("data_preview")))),
+          accordion(id = "spec_acc", open = FALSE, class = "mb-3",
+            accordion_panel("Spec file (advanced): the question and every choice, as text", value = "spec",
+              p(class = "small text-body-secondary", "Edits here update the checklists above when you press Check. ",
+                "See ", code("skills/epi-pipeline/SKILL.md"), " (Mode 1) for every field."),
+              textAreaInput("spec_text", NULL, rows = 22, width = "100%"),
+              div(class = "d-flex gap-2",
+                actionButton("spec_check", "Check", class = "btn-sm btn-outline-primary"),
+                actionButton("spec_save", "Save", class = "btn-sm btn-outline-primary")),
+              uiOutput("spec_result"))),
+          uiOutput("run_job")),
+        # ---- an existing run ----
+        nav_panel_hidden("run", uiOutput("run_step"))))),
+
+  nav_menu("Workshop",
+    nav_panel("Evaluate",
+      layout_columns(col_widths = c(4, 8),
+        card(card_header("Run checks"),
+          p(class = "small text-body-secondary", "For improving the pipeline (Mode 2 of the orchestrator skill): run these after every change."),
+          actionButton("job_lint", "Lint skills and theories (seconds)", class = "btn-sm mb-2 w-100"),
+          actionButton("job_req", "Z3: requirements traced (seconds)", class = "btn-sm mb-2 w-100"),
+          actionButton("job_arch", "Z3: architecture model (seconds)", class = "btn-sm mb-2 w-100"),
+          textInput("score_label", "Label for this evaluation", ""),
+          actionButton("job_score", "Score evaluation cases (~1 min)", class = "btn-sm btn-primary mb-2 w-100"),
+          actionButton("job_probes", "Adversarial probes (~1 hour on Windows)", class = "btn-sm mb-2 w-100"),
+          hr(),
+          h6("Baseline"),
+          uiOutput("baseline_info")),
+        navset_card_tab(id = "eval_tabs",
+          nav_panel("Output", uiOutput("eval_job")),
+          nav_panel("Scoreboard", uiOutput("scoreboard")),
+          nav_panel("History", plotOutput("history_plot", height = "260px"), DTOutput("history_table")),
+          nav_panel("Calibration", uiOutput("calibration"))))),
+    nav_panel("Skills",
+      layout_sidebar(
+        sidebar = sidebar(width = 260,
+          radioButtons("skill", "Skill", choices = basename(list.dirs(rp("skills"), recursive = FALSE))),
+          actionButton("skill_note", "Note on this skill", class = "btn-sm"),
+          hr(), uiOutput("git_info")),
+        navset_card_tab(id = "skill_tabs",
+          nav_panel("SKILL.md", uiOutput("skill_md")),
+          nav_panel("run.R", uiOutput("skill_run")),
+          nav_panel("validate.R", uiOutput("skill_validate")),
+          nav_panel("Changes", uiOutput("skill_diff")),
+          nav_panel("History", uiOutput("skill_log"))))),
+    nav_panel("Knowledge",
+      layout_columns(col_widths = c(7, 5),
+        card(card_header("Hypotheses tested so far (knowledge/ledger.jsonl)"), uiOutput("ledger_ws")),
+        card(card_header("Current theory (knowledge/THEORY.md)"), uiOutput("theory_ws")))),
+    nav_panel("Notes", value = "Notes",
+      layout_columns(col_widths = c(7, 5),
+        card(card_header(div(class = "d-flex justify-content-between align-items-center",
+               "Review notes", div(class = "d-flex gap-2",
+                 selectInput("notes_filter", NULL, c("open + in progress" = "active", "all" = "all", "done" = "done"), width = "180px"),
+                 actionButton("note_general", "New note", class = "btn-sm")))),
+          DTOutput("notes_table")),
+        card(card_header("Note"), uiOutput("note_detail"))))),
   nav_spacer(),
-  nav_item(uiOutput("live_badge"))
+  nav_item(uiOutput("live_badge", inline = TRUE)),
+  nav_item(uiOutput("notes_badge", inline = TRUE))
 )
 
 # ======================================================================================
 server <- function(input, output, session) {
-  sel_run <- reactiveVal(NULL)
+  sel_run <- reactiveVal(NULL)          # NULL = a new analysis
+  phase_view <- reactiveVal("question") # the step shown
+  stage_view <- reactiveVal(NULL)       # the stage shown in the Run step
   run_job_id <- reactiveVal(NULL); eval_job_id <- reactiveVal(NULL)
   tick <- reactiveTimer(1500)
 
   runs <- reactivePoll(1500, session, function() runs_signature(isTRUE(input$show_evals)),
                        function() list_runs(isTRUE(input$show_evals)))
   notes <- reactivePoll(2000, session, notes_signature, list_notes)
+  mode <- reactive(if (is.null(sel_run())) "new" else "run")
 
   output$live_badge <- renderUI({
     r <- runs(); n <- sum(vapply(r, function(x) x$status == "running", TRUE))
     if (n) span(class = "badge text-bg-primary", sprintf("%d running", n)) else NULL
   })
-  output$notes_tab_title <- renderUI({
+  output$notes_badge <- renderUI({
     n <- sum(vapply(notes(), function(x) x$status %in% c("open", "in_progress"), TRUE))
-    tagList("Notes", if (n) span(class = "badge text-bg-warning ms-1", n))
+    if (n) actionLink("goto_notes", span(class = "badge text-bg-warning", sprintf("%d open note%s", n, if (n > 1) "s" else ""))) else NULL
   })
+  observeEvent(input$goto_notes, nav_select("nav", "Notes"))
 
   # ---------------- run list ----------------
-  observe({ r <- runs(); if (is.null(sel_run()) && length(r)) sel_run(r[[1]]$dir) })
-  observeEvent(input$run_pick, sel_run(input$run_pick))
+  started <- reactiveVal(FALSE)
+  observe({ r <- runs(); if (!isolate(started())) { started(TRUE); if (length(r)) sel_run(r[[1]]$dir) } })
+  observeEvent(input$run_pick, { sel_run(input$run_pick); stage_view(NULL) })
+  observeEvent(input$new_analysis, { sel_run(NULL); phase_view("question") })
+  list_status <- function(x) {
+    switch(x$status,
+      paused = if (isTRUE(x$stale)) list("ph-todo", "out of date: start it again")
+               else if (isTRUE(x$approved)) list("ph-ready", "approved: ready to continue")
+               else list("ph-turn", sprintf("waiting for you: approve the %s", STAGE_PLAIN[[x$paused_at]] %||% x$paused_at)),
+      running = list("ph-active", "running"),
+      completed = list("ph-done", paste0("finished", if (nzchar(x$hypothesis)) paste(" · hypothesis", x$hypothesis) else "")),
+      list("ph-failed", paste("stopped:", x$status)))
+  }
   output$run_list <- renderUI({
     r <- runs(); old <- older_runs()
     hidden <- if (old) p(class = "small text-body-secondary mt-2", sprintf("%d run(s) from an older pipeline version not shown.", old))
-    if (!length(r)) return(tagList(p(class = "text-body-secondary small", "No runs yet. Start one under 'New run'."), hidden))
+    if (!length(r)) return(tagList(p(class = "text-body-secondary small", "No analyses yet."), hidden))
     tagList(div(class = "list-group small", lapply(r, function(x) {
+      s <- list_status(x)
       a(class = paste("list-group-item list-group-item-action run-item", if (identical(sel_run(), x$dir)) "active"),
-        onclick = sprintf("Shiny.setInputValue('run_pick', %s, {priority: 'event'})", toJSON(x$dir, auto_unbox = TRUE)),
-        div(class = "d-flex justify-content-between",
-            strong(class = "text-truncate", style = "max-width:220px", sub("_\\d{8}-\\d{6}_[0-9a-f]+$", "", x$id)),
-            badge(x$status, paste(STATE_ICON[[x$status]] %||% "", x$status))),
-        div(class = "text-body-secondary", sub("T", " ", substr(x$created, 1, 16)), " · ", x$n_done, "/", length(STAGES), " stages",
-            if (nzchar(x$verdict)) tagList(" · ", strong(x$verdict)),
-            if (nzchar(x$hypothesis)) tagList(" · hypothesis ", strong(x$hypothesis))))
+        href = "#", onclick = pick_js("run_pick", x$dir),
+        div(class = "text-truncate fw-medium", title = x$title, x$title),
+        div(class = "d-flex justify-content-between text-body-secondary",
+            span(sub("T", " ", substr(x$created, 1, 16)), if (x$evaluation) " · test"),
+            span(class = paste("phase", s[[1]]), style = "border:0;padding:0;background:none", span(class = "ph-state", s[[2]]))))
     })), hidden)
   })
 
@@ -211,68 +276,143 @@ server <- function(input, output, session) {
                  mtime(file.path(d, "run_status.json")), length(list.files(file.path(d, "approvals")))) },
     function() {
       d <- sel_run(); if (is.null(d) || !dir.exists(d)) return(NULL)
-      ev <- read_events(d)
-      list(dir = d, id = basename(d), manifest = read_json_safe(file.path(d, "manifest.json")),
-           status_file = read_json_safe(file.path(d, "run_status.json")), status = run_state(d, ev),
-           events = ev, stages = stage_states(d), results = read_json_safe(file.path(d, "05_report", "results.json")))
+      ev <- read_events(d); status <- run_state(d, ev); stages <- stage_states(d)
+      m <- read_json_safe(file.path(d, "manifest.json"))
+      list(dir = d, id = basename(d), manifest = m, stale = is_stale(d, m),
+           spec = tryCatch(read_yaml(file.path(d, "input", "spec.yaml")), error = function(e) list()),
+           status_file = read_json_safe(file.path(d, "run_status.json")), status = status,
+           events = ev, stages = stages, phases = run_phases(stages, status),
+           results = read_json_safe(file.path(d, "05_report", "results.json")))
     })
 
-  # the tab set depends only on which run is selected, so live updates do not reset the open tab
-  output$run_view <- renderUI({
-    if (is.null(sel_run())) return(p("Select a run."))
-    navset_card_tab(id = "run_tabs",
-      nav_panel("Overview",
-        uiOutput("run_header"),
-        hr(),
-        uiOutput("stage_tracker"),
-        uiOutput("run_attention"),
-        uiOutput("run_question"),
-        uiOutput("run_result")),
-      nav_panel("Protocol", uiOutput("tab_protocol")),
-      nav_panel("Clean", uiOutput("tab_clean")),
-      nav_panel("Analyse", uiOutput("tab_analyse")),
-      nav_panel("Model", uiOutput("tab_model")),
-      nav_panel("Visualise", uiOutput("tab_visualise")),
-      nav_panel("Report", uiOutput("tab_report")),
-      nav_panel("Package", uiOutput("tab_package")),
-      nav_panel("Proofs", uiOutput("tab_proofs")),
-      nav_panel("Log & provenance", uiOutput("tab_log")),
-      nav_panel("Notes", uiOutput("tab_run_notes")))
+  # follow the run: when the step that needs attention changes, show it
+  followed <- reactiveVal("")
+  observe({
+    r <- run(); if (is.null(r)) return()
+    key <- paste(r$dir, current_phase(r$phases), r$status)
+    if (!identical(key, isolate(followed()))) { followed(key); phase_view(current_phase(r$phases)); stage_view(NULL) }
   })
+  observeEvent(input$phase_pick, {
+    if (mode() == "new" && !(input$phase_pick %in% c("question", "data"))) return()
+    phase_view(input$phase_pick)
+  })
+  observeEvent(input$stage_pick, stage_view(input$stage_pick))
+  observe({ nav_select("main", mode()) })
+  observe({ if (mode() == "new" && phase_view() %in% c("question", "data")) nav_select("new_step", phase_view()) })
 
-  output$run_header <- renderUI({
+  # ---------------- header, progress bar, what's next ----------------
+  output$analysis_header <- renderUI({
+    if (mode() == "new") return(div(class = "mb-2", h4(class = "mb-0", "New analysis"),
+      div(class = "small text-body-secondary", "Pin down the question, then the data. Nothing runs until you start it.")))
     r <- run(); req(r); m <- r$manifest
-    div(class = "d-flex justify-content-between align-items-start",
-      div(h4(class = "mb-1", r$id), div(class = "small text-body-secondary",
-        m$mode, " · started ", sub("T", " ", substr(m$created, 1, 19)), " · spec ", code(m$spec_source), " · data ", code(m$raw_source))),
-      div(class = "d-flex gap-2", badge(r$status, toupper(r$status)),
-          actionButton("note_run", "Add note", class = "btn-sm")))
+    div(class = "d-flex justify-content-between align-items-start mb-2",
+      div(h4(class = "mb-0", txt(r$spec$analysis$question %||% r$id)),
+          div(class = "small text-body-secondary", if (identical(m$mode, "evaluation")) "test run · ",
+              "started ", sub("T", " ", substr(m$created, 1, 16)), " · data ", code(basename(m$raw_source %||% "")), " · ", code(r$id))),
+      actionButton("note_run", "Leave a note for Claude", class = "btn-sm"))
   })
 
-  output$stage_tracker <- renderUI({
-    r <- run(); req(r)
-    div(class = "d-flex gap-2 mb-3", lapply(r$stages, function(s) {
-      div(class = "stage-step",
-        div(class = paste0("bar bg-", STATE_STYLE[[s$state]] %||% "secondary", if (s$state == "running") " progress-bar-striped progress-bar-animated")),
-        div(class = "small mt-1", strong(s$stage), if (s$checkpoint) span(class = "text-body-secondary", " ⚑")),
-        div(class = "small", badge(s$state, paste(STATE_ICON[[s$state]] %||% "", s$state)),
-            if (s$seconds > 0) span(class = "text-body-secondary", sprintf(" %.1fs", s$seconds))),
-        div(class = "d-flex flex-wrap gap-1 mt-1", lapply(names(s$steps), function(k) {
-          st <- s$steps[[k]]
-          if (st == "n/a") return(NULL)
-          span(class = paste0("badge rounded-pill border ", switch(st, passed = "text-success border-success", failed = "text-bg-danger",
-                 running = "text-bg-primary", off = "text-body-tertiary text-decoration-line-through", "text-body-secondary")),
-               style = "font-weight:normal", title = paste(STEP_LABEL[[k]], st), STEP_LABEL[[k]])
-        })))
+  new_states <- reactive({
+    s <- spec_now()
+    qi <- question_items(s); di <- data_items(s)
+    q_ok <- !length(missing_labels(qi)); d_ok <- !length(missing_labels(di)) && isTRUE(spec_check_now()$ok)
+    c(question = if (q_ok) "done" else "active", data = if (d_ok) "done" else if (q_ok) "active" else "todo",
+      run = "todo", results = "todo", learn = "todo")
+  })
+
+  output$phase_bar <- renderUI({
+    states <- if (mode() == "new") new_states() else { r <- run(); req(r); r$phases }
+    view <- phase_view()
+    div(class = "d-flex gap-2 mb-3", lapply(seq_along(PHASES), function(i) {
+      p <- names(PHASES)[i]; st <- states[[p]]
+      locked <- mode() == "new" && !(p %in% c("question", "data"))
+      a(class = paste("phase", PHASE_STATE_CLASS[[st]], if (p == view) "ph-view", if (locked) "ph-locked"), href = "#",
+        onclick = if (locked) "return false;" else pick_js("phase_pick", p),
+        div(class = "ph-name", sprintf("%d  %s", i, PHASES[[p]]), if (st == "done") span(class = "text-success", " ✓")),
+        div(class = "ph-state", PHASE_STATE_TEXT[[st]]))
     }))
   })
 
-  output$run_question <- renderUI({
+  next_box <- function(kind, title, ...) div(class = paste("next-box", paste0("next-", kind)),
+    div(class = "fw-medium mb-1", span(class = "text-body-secondary small me-1", "What's next:"), title), ...)
+
+  output$whats_next <- renderUI({
+    if (mode() == "new") {
+      s <- spec_now(); qm <- missing_labels(question_items(s)); dm <- missing_labels(data_items(s))
+      chk <- spec_check_now()
+      if (is.null(input$spec_file) || !nzchar(input$spec_file)) return(next_box("turn", "Choose a spec, or start a new one."))
+      if (length(qm)) return(next_box("turn", "Complete the research question.",
+        div(class = "small", "Still open: ", paste(qm, collapse = ", "), ". Edit them in the spec file below (open ",
+            em("Spec file"), "), or ask Claude to help.")))
+      if (phase_view() == "question") return(next_box("turn", "The question is complete. Read it once more, then go to the data.",
+        actionButton("goto_data", "Go to step 2: Data", class = "btn-sm btn-primary mt-1")))
+      if (length(dm)) return(next_box("turn", "Complete the data step.",
+        div(class = "small", "Still open: ", paste(dm, collapse = ", "), ". Choose your file and press ", em("Use this file in the spec"), ".")))
+      if (!isTRUE(chk$ok)) return(next_box("failed", "The spec has problems to fix first.",
+        tags$ul(class = "small mb-0", lapply(chk$errors, tags$li))))
+      return(next_box("turn", "Everything is pinned down. Start the run.",
+        div(class = "small mb-1", "The pipeline stops after the research question, after cleaning and after the model, so you can review each."),
+        actionButton("run_start", "Start the run", class = "btn-sm btn-primary")))
+    }
+    r <- run(); req(r); st <- r$status_file
+    if (r$status == "running") {
+      cur <- Filter(function(s) s$state == "running", r$stages)
+      return(next_box("busy", sprintf("Nothing for you right now: the pipeline is working on the %s.",
+                                      if (length(cur)) STAGE_PLAIN[[cur[[1]]$stage]] else "next stage"),
+                      div(class = "small", "This page updates by itself.")))
+    }
+    if (r$status == "paused" && isTRUE(r$stale)) return(next_box("failed",
+      "This run is out of date: the pipeline's code changed after it started, so it can no longer be approved.",
+      div(class = "small mb-1", "Approvals are bound to the exact code that produced what you review. Start the same analysis again."),
+      actionButton("run_again", "Start this analysis again", class = "btn-sm btn-primary")))
+    if (r$status == "paused") {
+      stage <- tail(unlist(st$completed_stages), 1)
+      approved <- file.exists(file.path(r$dir, "approvals", paste0(stage, ".json")))
+      if (approved) return(next_box("turn", sprintf("You approved the %s. Continue the run.", STAGE_PLAIN[[stage]]),
+        actionButton("run_resume", "Continue the run", class = "btn-sm btn-primary mt-1")))
+      rel <- sub(paste0("^", ROOT, "/"), "", normalizePath(r$dir, winslash = "/"))
+      ph <- phase_of_stage(stage)
+      return(next_box("turn", sprintf("Your turn: review %s, then approve it.", CHECKPOINT_WHAT[[stage]]),
+        if (phase_view() != ph) actionLink("goto_review", sprintf("Show what to review (step %d: %s)", match(ph, names(PHASES)), PHASES[[ph]])),
+        div(class = "small mt-2", "When you agree, approve it in your own terminal (PowerShell). Paste this command, replacing ",
+            code("Your Name"), " inside the quotes:"),
+        copy_box(human_cmd(sprintf('framework/approve.R %s %s --by "Your Name"', rel, stage))),
+        div(class = "small text-body-secondary", "It then asks you to type the word ", code(stage),
+            ". After that, this page offers a button to continue the run.")))
+    }
+    if (r$status == "completed") {
+      if (phase_view() != "learn") return(next_box("done", "Finished. Read what it found, then see what it adds to what you knew.",
+        actionButton("goto_learn", "Go to step 5: Learn", class = "btn-sm mt-1")))
+      return(next_box("done", "Test again, or revise your hypothesis: start a new analysis based on this one.",
+        actionButton("based_on", "New analysis based on this one", class = "btn-sm btn-primary mt-1")))
+    }
+    failed <- Filter(function(s) s$state %in% c("failed", "interrupted"), r$stages)
+    next_box("failed", sprintf("The run stopped%s.", if (length(failed)) paste(" at the", STAGE_PLAIN[[failed[[1]]$stage]]) else ""),
+      p(class = "small mb-1", st$message %||% ""),
+      div(class = "small", "Leave a note for Claude describing what you expected, or fix the spec and start a new analysis."))
+  })
+  observeEvent(input$goto_data, phase_view("data"))
+  observeEvent(input$goto_learn, phase_view("learn"))
+  observeEvent(input$goto_review, { r <- run(); req(r); phase_view(phase_of_stage(tail(unlist(r$status_file$completed_stages), 1))) })
+
+  # ---------------- the steps of an existing run ----------------
+  output$run_step <- renderUI({
     r <- run(); req(r)
+    switch(phase_view(),
+      question = tagList(ui_question(r), ui_protocol(r)),
+      data = ui_data(r),
+      run = ui_run(r),
+      results = ui_results(r),
+      learn = ui_learn(r))
+  })
+
+  step_closed <- function(r, what) p(class = "text-body-secondary mt-3", sprintf("Not reached yet: %s.", what))
+
+  ui_question <- function(r) {
     q <- read_json_safe(file.path(r$dir, "00_protocol", "question.json"))
-    if (is.null(q)) return(NULL)
+    if (is.null(q)) return(card(card_header("Research question"), checklist(question_items(r$spec))))
     h <- q$hypothesis; hres <- r$results$hypothesis
-    card(card_header("Research question (PECO, locked at the protocol checkpoint)"),
+    card(card_header("Research question (PECO), as it will be answered"),
       p(em(q$text)),
       tags$table(class = "table table-sm small", tags$tbody(
         tags$tr(tags$th("Population"), tags$td(q$population$description)),
@@ -287,104 +427,137 @@ server <- function(input, output, session) {
             if (!is.null(h$rationale)) paste0(" · rationale: ", h$rationale)),
         if (!is.null(hres)) div(class = "mt-1", "Outcome: ",
           badge(switch(hres$outcome, supported = "passed", contradicted = "failed", "paused"), hres$outcome), " ", hres$outcome_text))
-      else p(class = "small text-body-secondary mb-0", "No hypothesis stated before the data: the analysis is descriptive. ",
-             "Add one to the spec (", code("hypothesis:"), ") to test it and record the outcome in the knowledge ledger."))
-  })
+      else p(class = "small text-body-secondary mb-0", "No hypothesis stated before the data: the analysis is descriptive."))
+  }
 
-  output$run_attention <- renderUI({
-    r <- run(); req(r)
-    st <- r$status_file
-    if (r$status == "paused") {
-      stage <- tail(st$completed_stages, 1)
-      cp <- read_text(file.path(r$dir, "CHECKPOINT.md"))
-      approved <- file.exists(file.path(r$dir, "approvals", paste0(stage, ".json")))
-      rel <- sub(paste0("^", ROOT, "/"), "", normalizePath(r$dir, winslash = "/"))
-      return(card(class = "border-warning", card_header(class = "text-bg-warning", sprintf("Checkpoint: review '%s' before the run continues", stage)),
-        HTML(md_html(sub("(?s)Approve \\(human only.*$", "", cp, perl = TRUE))),
-        p(strong("1. Approve (human only), in your own terminal:")),
-        copy_box(human_cmd(sprintf('framework/approve.R %s %s --by "Your Name"', rel, stage))),
-        p(class = "small text-body-secondary", "It asks you to type the stage name. The approval is bound to the exact files you reviewed."),
-        p(strong("2. Continue the run:")),
-        div(class = "d-flex gap-2 align-items-center",
-          actionButton("run_resume", "Resume run", class = paste("btn-sm", if (approved) "btn-primary" else "btn-outline-secondary")),
-          if (approved) badge("approved", "approval found") else span(class = "small text-body-secondary", "waiting for approval"))))
-    }
-    if (r$status %in% c("failed", "integrity_failure", "invalid", "interrupted")) {
-      failed <- Filter(function(s) s$state %in% c("failed", "interrupted"), r$stages)
-      log <- if (length(failed)) {
-        f <- file.path(r$dir, paste0(failed[[1]]$dir, c("_run.log", "_validate.log")))
-        paste(unlist(lapply(f[file.exists(f)], function(x) c(paste("==", basename(x)), tail(readLines(x, warn = FALSE), 25)))), collapse = "\n")
-      } else ""
-      return(card(class = "border-danger", card_header(class = "text-bg-danger", paste("Run", r$status)),
-        p(st$message %||% ""), if (length(st$details)) tags$ul(lapply(st$details, tags$li)),
-        if (nzchar(log)) pre_box(log),
-        p(class = "small text-body-secondary", "Fix the cause in the spec (or the stage's run.R in improvement mode) and start a new run. ",
-          "Leave a note so Claude can pick it up.")))
-    }
-    if (r$status == "running") return(p(class = "text-primary", "▶ Running… this page updates by itself."))
-    NULL
-  })
+  ui_protocol <- function(r) {
+    d <- file.path(r$dir, "00_protocol"); q <- read_json_safe(file.path(d, "question.json")); md <- read_text(file.path(d, "protocol.md"))
+    accordion(open = r$status == "paused" && identical(tail(unlist(r$status_file$completed_stages), 1), "protocol"),
+      accordion_panel("The full protocol, the data dictionary and the checks", value = "protocol",
+        stage_block(r, "protocol",
+          if (nzchar(md)) div(class = "markdown-body border rounded p-3 mb-3", style = "max-height:60vh;overflow:auto", HTML(md_html(md))),
+          if (!is.null(q$decision_rule)) tagList(h6("Decision rule (verdict → licensed claim)"),
+            df_table(do.call(rbind, lapply(q$decision_rule, function(x) data.frame(verdict = x$verdict, condition = x$condition, licensed_claim = x$licensed_claim %||% ""))))),
+          h6("Data dictionary"), DTOutput("tbl_dictionary"))))
+  }
 
-  output$run_result <- renderUI({
-    r <- run(); req(r); res <- r$results
-    if (is.null(res)) return(NULL)
+  ui_data <- function(r) {
+    m <- r$manifest; d <- file.path(r$dir, "01_clean")
+    rep <- read_json_safe(file.path(d, "cleaning_report.json"))
+    tagList(
+      card(card_header("Your data"),
+        kv_table(list(file = m$raw_source, lines = m$raw_lines, `cutoff date` = r$spec$data$cutoff_date, md5 = m$raw_md5)),
+        df_table(column_mapping(r$spec))),
+      if (r$phases[["data"]] == "todo") step_closed(r, "the data are cleaned after the research question is approved") else
+      stage_block(r, "clean",
+        if (!is.null(rep)) layout_columns(col_widths = c(4, 4, 4),
+          tagList(h6("Counts"), kv_table(rep)),
+          tagList(h6("Flags by issue"), kv_table(rep$flags_by_issue)),
+          tagList(h6("Transformations by rule"), kv_table(rep$transformations_by_rule))),
+        h6("Flags (anomalies that need a decision)"), DTOutput("tbl_flags"),
+        h6(class = "mt-3", "Ledger (every transformation)"), DTOutput("tbl_ledger")))
+  }
+
+  RUN_EXTRA <- c(proofs = "All proofs", log = "Log and provenance")
+  ui_run <- function(r) {
+    stg <- Filter(function(s) s$stage %in% PHASE_STAGES$run, r$stages)
+    focus <- Filter(function(s) s$state %in% c("running", "awaiting approval", "failed", "interrupted"), stg)
+    sv <- stage_view() %||% (if (length(focus)) focus[[1]]$stage else "analyse")
+    tagList(
+      div(class = "d-flex flex-wrap gap-2 mb-3", lapply(stg, function(s)
+        a(href = "#", onclick = pick_js("stage_pick", s$stage),
+          class = paste("stage-pill badge rounded-pill border text-decoration-none fw-normal fs-6",
+                        if (s$stage == sv) "text-bg-dark" else switch(s$state, passed = , approved = "text-success border-success",
+                          "awaiting approval" = "text-bg-warning", running = "text-bg-primary", failed = , interrupted = "text-bg-danger", "text-body-secondary")),
+          paste(STATE_ICON[[s$state]] %||% "", STAGE_PLAIN[[s$stage]]), if (s$checkpoint) " ⚑")),
+        span(class = "mx-1 text-body-tertiary", "|"),
+        lapply(names(RUN_EXTRA), function(k) a(href = "#", onclick = pick_js("stage_pick", k),
+          class = paste("stage-pill badge rounded-pill border text-decoration-none fw-normal fs-6", if (k == sv) "text-bg-dark" else "text-body-secondary"),
+          RUN_EXTRA[[k]]))),
+      p(class = "small text-body-secondary", "⚑ = the run stops here for your review. Every stage is checked by its validator, by Z3 proofs and, ",
+        "where defined, by OWL/SHACL shapes; the chips show each check."),
+      switch(sv, proofs = ui_proofs(r), log = ui_log(r), analyse = ui_analyse(r), model = ui_model(r),
+             visualise = ui_visualise(r), report = ui_report(r), package = ui_package(r)))
+  }
+
+  ui_results <- function(r) {
+    res <- r$results
+    if (is.null(res)) return(step_closed(r, "the results appear when the run has finished"))
     est <- do.call(rbind, lapply(res$estimates, as.data.frame))
     tagList(
-      card(card_header(div("Key finding  ", badge(if (res$verdict == "uncertain_observation") "paused" else "passed", res$verdict))),
+      card(card_header(div("What it found  ", badge(if (res$verdict == "uncertain_observation") "paused" else "passed", res$verdict))),
         h5(res$headline), p(res$interpretation), p(class = "small text-body-secondary", "Estimand: ", res$estimand),
-        df_table(est[, c("parameter", "estimate", "lower", "upper", "unit")])),
+        df_table(est[, c("parameter", "estimate", "lower", "upper", "unit")]),
+        if (isTRUE(res$hypothesis$present)) div(class = "border rounded p-2", "Your hypothesis: ",
+          badge(switch(res$hypothesis$outcome, supported = "passed", contradicted = "failed", "paused"), res$hypothesis$outcome), " ",
+          res$hypothesis$outcome_text %||% "")),
       layout_columns(col_widths = c(6, 6),
         img_or_none(r$dir, "04_visualise/epicurve.png", "epicurve"),
-        img_or_none(r$dir, "04_visualise/growth_fit.png", "growth fit")))
-  })
+        img_or_none(r$dir, "04_visualise/growth_fit.png", "growth fit")),
+      accordion(open = FALSE,
+        accordion_panel("The full report", { html <- report_html(r$dir); if (!is.null(html)) div(class = "markdown-body", HTML(html)) }),
+        accordion_panel("The research package (RO-Crate) for sharing", ui_package_files(r))))
+  }
+
+  ui_learn <- function(r) {
+    res <- r$results
+    tagList(
+      if (is.null(res)) step_closed(r, "this step opens when the run has finished") else
+      card(card_header("What this run adds"),
+        if (isTRUE(res$hypothesis$present)) tagList(
+          p("Hypothesis ", strong(sprintf("%s (version %s)", res$hypothesis$id %||% "", res$hypothesis$version %||% "")), ": ",
+            badge(switch(res$hypothesis$outcome, supported = "passed", contradicted = "failed", "paused"), res$hypothesis$outcome)),
+          p(res$hypothesis$outcome_text %||% ""),
+          p(class = "small text-body-secondary", if (identical(r$manifest$mode, "evaluation")) "This is a test run: it is not recorded in your knowledge ledger."
+            else "The outcome is recorded in the knowledge ledger below. If it was contradicted, a revised hypothesis (version 2) must account for every earlier run."))
+        else p("This analysis stated no hypothesis, so it adds an estimate but tests no expectation. ",
+               "To test one, start a new analysis based on this one and state your hypothesis in step 1, before looking at these results again.")),
+      layout_columns(col_widths = c(7, 5),
+        card(card_header("Everything tested so far (knowledge ledger)"), ui_ledger()),
+        card(card_header("Current state of knowledge"), ui_theory())),
+      card(card_header("Notes on this run"), ui_run_notes(r)))
+  }
 
   stage_block <- function(r, stage, ...) {
     s <- r$stages[[match(stage, STAGES)]]
-    d <- file.path(r$dir, STAGE_DIR[[stage]])
     logs <- file.path(r$dir, paste0(STAGE_DIR[[stage]], c("_run.log", "_validate.log", "_formal.log", "_semantic.log")))
     tagList(
       div(class = "d-flex justify-content-between align-items-center mb-2",
           div(badge(s$state, paste(STATE_ICON[[s$state]] %||% "", s$state)), " ", code(STAGE_SKILL[[stage]]),
-              if (s$seconds > 0) span(class = "small text-body-secondary", sprintf(" · %.1fs", s$seconds))),
+              if (s$seconds > 0) span(class = "small text-body-secondary", sprintf(" · %.1fs", s$seconds)),
+              span(class = "ms-2", lapply(names(s$steps), function(k) { st <- s$steps[[k]]; if (st == "n/a") return(NULL)
+                span(class = paste0("badge rounded-pill border fw-normal me-1 ", switch(st, passed = "text-success border-success", failed = "text-bg-danger",
+                       running = "text-bg-primary", off = "text-body-tertiary text-decoration-line-through", "text-body-secondary")),
+                     title = paste(STEP_LABEL[[k]], st), STEP_LABEL[[k]]) }))),
           actionButton(paste0("note_stage_", stage), "Note on this stage", class = "btn-sm")),
       if (s$state == "pending") p(class = "text-body-secondary", "Not run yet.") else tagList(
         if (length(s$problems)) div(class = "alert alert-danger small", tags$ul(lapply(s$problems, tags$li))),
         ...,
-        layout_columns(col_widths = c(6, 6),
-          tagList(h6(class = "mt-3", "Validator checks"), checks_table(validation(r$dir, stage))),
-          tagList(h6(class = "mt-3", "Z3 proof obligations"), formal_table(formal_result(r$dir, stage)),
-                  if (length(stage_of_contract(stage)$semantic)) tagList(h6("OWL/SHACL checks"), semantic_table(semantic_result(r$dir, stage))))),
-        h6(class = "mt-3", "Logs"),
-        lapply(logs[file.exists(logs)], function(f) tagList(div(class = "small text-body-secondary", basename(f)), pre_box(read_text(f), "160px")))))
+        accordion(open = FALSE, class = "mt-3",
+          accordion_panel("Checks: validator, Z3 proofs, OWL/SHACL",
+            layout_columns(col_widths = c(6, 6),
+              tagList(h6("Validator checks"), checks_table(validation(r$dir, stage))),
+              tagList(h6("Z3 proof obligations"), formal_table(formal_result(r$dir, stage)),
+                      if (length(stage_of_contract(stage)$semantic)) tagList(h6("OWL/SHACL checks"), semantic_table(semantic_result(r$dir, stage)))))),
+          accordion_panel("Logs", lapply(logs[file.exists(logs)], function(f)
+            tagList(div(class = "small text-body-secondary", basename(f)), pre_box(read_text(f), "160px")))))))
   }
 
-  output$tab_protocol <- renderUI({
-    r <- run(); req(r); d <- file.path(r$dir, "00_protocol")
-    q <- read_json_safe(file.path(d, "question.json"))
-    md <- read_text(file.path(d, "protocol.md"))
-    stage_block(r, "protocol",
-      p(class = "small text-body-secondary", "The research question is fixed before any data is read. Review ", code("protocol.md"),
-        " and the data dictionary at the protocol checkpoint: every later stage is bound to this question."),
-      if (nzchar(md)) div(class = "markdown-body border rounded p-3 mb-3", style = "max-height:60vh;overflow:auto", HTML(md_html(md))),
-      if (!is.null(q$decision_rule)) tagList(h6("Decision rule (verdict → licensed claim)"),
-        df_table(do.call(rbind, lapply(q$decision_rule, function(x) data.frame(verdict = x$verdict, condition = x$condition, licensed_claim = x$licensed_claim %||% ""))))),
-      h6("Data dictionary"), DTOutput("tbl_dictionary"))
-  })
   output$tbl_dictionary <- renderDT({ r <- run(); req(r); df <- read_csv_safe(file.path(r$dir, "00_protocol", "data_dictionary.csv"), colClasses = "character"); req(df); dt(df, 8) })
+  output$tbl_flags <- renderDT({ r <- run(); req(r); df <- read_csv_safe(file.path(r$dir, "01_clean", "flags.csv"), colClasses = "character"); req(df); dt(df) })
+  output$tbl_ledger <- renderDT({ r <- run(); req(r); df <- read_csv_safe(file.path(r$dir, "01_clean", "ledger.csv"), colClasses = "character"); req(df); dt(df) })
 
-  output$tab_package <- renderUI({
-    r <- run(); req(r); d <- file.path(r$dir, "06_package")
-    files <- if (dir.exists(d)) list.files(d, recursive = TRUE) else character()
-    stage_block(r, "package",
-      p(class = "small text-body-secondary", "A FAIR research object (RO-Crate) of the whole run: inputs, outputs, question, proofs and provenance. ",
-        "Publishing or depositing it is a human decision."),
+  ui_package_files <- function(r) {
+    d <- file.path(r$dir, "06_package"); files <- if (dir.exists(d)) list.files(d, recursive = TRUE) else character()
+    tagList(p(class = "small text-body-secondary", "A FAIR research object of the whole run: inputs, outputs, question, proofs and provenance. ",
+              "Publishing or depositing it is your decision."),
       if (length(files)) tagList(h6(sprintf("Contents (%d files)", length(files))), pre_box(paste(files, collapse = "\n"), "260px"),
-        p(class = "small", "Anyone can re-check the proofs from the crate: ", code("sh 06_package/crate/formal/verify.sh"), " and ",
+        p(class = "small", "Anyone can re-check the proofs from the package: ", code("sh 06_package/crate/formal/verify.sh"), " and ",
           code("sh 06_package/crate/semantic/verify.sh"), ".")))
-  })
+  }
+  ui_package <- function(r) stage_block(r, "package", ui_package_files(r))
 
-  output$tab_proofs <- renderUI({
-    r <- run(); req(r)
+  ui_proofs <- function(r) {
     sets <- c(names(PRE_SETS), STAGES)
     rows <- do.call(rbind, lapply(sets, function(set) {
       f <- formal_result(r$dir, set); s <- semantic_result(r$dir, set)
@@ -399,25 +572,10 @@ server <- function(input, output, session) {
       df_table(rows),
       lapply(names(PRE_SETS), function(set) { f <- formal_result(r$dir, set); if (is.null(f)) return(NULL)
         tagList(h6(class = "mt-3", PRE_SETS[[set]], " (", code(paste0("formal/", set, ".smt2")), ")"), formal_table(f)) }))
-  })
+  }
 
-  output$tab_clean <- renderUI({
-    r <- run(); req(r); d <- file.path(r$dir, "01_clean")
-    rep <- read_json_safe(file.path(d, "cleaning_report.json"))
-    stage_block(r, "clean",
-      if (!is.null(rep)) layout_columns(col_widths = c(4, 4, 4),
-        tagList(h6("Counts"), kv_table(rep)),
-        tagList(h6("Flags by issue"), kv_table(rep$flags_by_issue)),
-        tagList(h6("Transformations by rule"), kv_table(rep$transformations_by_rule))),
-      h6("Flags (anomalies that need a decision)"), DTOutput("tbl_flags"),
-      h6(class = "mt-3", "Ledger (every transformation)"), DTOutput("tbl_ledger"))
-  })
-  output$tbl_flags <- renderDT({ r <- run(); req(r); df <- read_csv_safe(file.path(r$dir, "01_clean", "flags.csv"), colClasses = "character"); req(df); dt(df) })
-  output$tbl_ledger <- renderDT({ r <- run(); req(r); df <- read_csv_safe(file.path(r$dir, "01_clean", "ledger.csv"), colClasses = "character"); req(df); dt(df) })
-
-  output$tab_analyse <- renderUI({
-    r <- run(); req(r); d <- file.path(r$dir, "02_analyse")
-    sm <- read_json_safe(file.path(d, "summary.json"))
+  ui_analyse <- function(r) {
+    d <- file.path(r$dir, "02_analyse"); sm <- read_json_safe(file.path(d, "summary.json"))
     stage_block(r, "analyse",
       if (!is.null(sm)) layout_columns(col_widths = c(4, 4, 4),
         tagList(h6("Summary"), kv_table(sm)), tagList(h6("By district"), kv_table(sm$by_district)),
@@ -425,11 +583,10 @@ server <- function(input, output, session) {
       layout_columns(col_widths = c(6, 6),
         tagList(h6("Weekly incidence"), df_table(read_csv_safe(file.path(d, "incidence_weekly.csv")))),
         tagList(h6("Onset-date completeness by report week"), df_table(read_csv_safe(file.path(d, "completeness_weekly.csv"))))))
-  })
+  }
 
-  output$tab_model <- renderUI({
-    r <- run(); req(r); d <- file.path(r$dir, "03_model")
-    mr <- read_json_safe(file.path(d, "model_report.json"))
+  ui_model <- function(r) {
+    d <- file.path(r$dir, "03_model"); mr <- read_json_safe(file.path(d, "model_report.json"))
     stage_block(r, "model",
       h6("Estimates"), df_table(read_csv_safe(file.path(d, "estimates.csv"))),
       if (!is.null(mr)) layout_columns(col_widths = c(6, 6),
@@ -437,28 +594,22 @@ server <- function(input, output, session) {
         tagList(h6("Onset-completeness diagnostic"), kv_table(mr$completeness_trend),
                 h6("Assumptions"), tags$ul(class = "small", lapply(mr$assumptions, tags$li)))),
       img_or_none(r$dir, "04_visualise/growth_fit.png", "growth fit"))
-  })
+  }
 
-  output$tab_visualise <- renderUI({
-    r <- run(); req(r); d <- file.path(r$dir, "04_visualise")
-    figs <- read_json_safe(file.path(d, "figures.json"))
+  ui_visualise <- function(r) {
+    figs <- read_json_safe(file.path(r$dir, "04_visualise", "figures.json"))
     stage_block(r, "visualise",
       lapply(figs, function(f) tagList(h6(f$title, span(class = "small text-body-secondary", sprintf(" · %s · %s plotted", f$source, f$total_plotted))),
                                        img_or_none(r$dir, file.path("04_visualise", f$file), f$title))))
-  })
+  }
 
-  output$tab_report <- renderUI({
-    r <- run(); req(r)
-    html <- report_html(r$dir)
-    stage_block(r, "report", if (!is.null(html)) div(class = "markdown-body border rounded p-3", HTML(html)))
-  })
+  ui_report <- function(r) { html <- report_html(r$dir); stage_block(r, "report", if (!is.null(html)) div(class = "markdown-body border rounded p-3", HTML(html))) }
 
-  output$tab_log <- renderUI({
-    r <- run(); req(r); m <- r$manifest
+  ui_log <- function(r) {
+    m <- r$manifest
     ev <- do.call(rbind, lapply(r$events, function(e) data.frame(time = e$time %||% "", event = e$event %||% "",
       stage = e$stage %||% "", detail = paste(unlist(e[setdiff(names(e), c("time", "event", "stage"))]), collapse = " "))))
-    tagList(h6("Event log (log.jsonl)"), df_table(ev),
-      h6("Provenance (manifest.json)"),
+    tagList(h6("Provenance (manifest.json)"),
       kv_table(list(run_id = m$run_id, mode = m$mode, spec = m$spec_source, spec_md5 = m$spec_md5, raw = m$raw_source,
                     raw_md5 = m$raw_md5, raw_lines = m$raw_lines, code_digest = m$code_digest,
                     git_commit = m$git$commit, git_dirty = m$git$dirty, contracts = m$contracts_version, R = m$r_version)),
@@ -466,24 +617,38 @@ server <- function(input, output, session) {
       { a <- list.files(file.path(r$dir, "approvals"), full.names = TRUE)
         if (!length(a)) p(class = "small text-body-secondary", "none") else
           df_table(do.call(rbind, lapply(a, function(f) { x <- read_json_safe(f); data.frame(stage = x$stage, approver = x$approver, time = x$time, note = x$note) }))) },
+      h6("Event log (log.jsonl)"), df_table(ev),
       h6("Spec used (input/spec.yaml)"), pre_box(read_text(file.path(r$dir, "input", "spec.yaml")), "400px"))
-  })
+  }
 
-  output$tab_run_notes <- renderUI({
-    r <- run(); req(r)
+  ui_run_notes <- function(r) {
     n <- Filter(function(x) identical(x$target$run_id, r$id), notes())
-    tagList(actionButton("note_run2", "Add note", class = "btn-sm mb-2"),
+    tagList(actionButton("note_run2", "Leave a note for Claude", class = "btn-sm mb-2"),
             if (!length(n)) p(class = "small text-body-secondary", "No notes on this run.") else
-              lapply(n, function(x) card(card_body(class = "small",
+              lapply(n, function(x) div(class = "border rounded p-2 mb-2 small",
                 div(badge(if (x$status == "done") "passed" else if (x$status == "open") "paused" else "pending", x$status), " ",
                     strong(x$kind), " · ", note_target(x), " · ", x$created),
-                p(class = "mt-1 mb-1", x$text), if (nzchar(x$response %||% "")) div(class = "text-success", "Claude: ", x$response)))))
-  })
+                p(class = "mt-1 mb-1", x$text), if (nzchar(x$response %||% "")) div(class = "text-success", "Claude: ", x$response))))
+  }
 
   observeEvent(input$run_resume, {
     r <- run(); req(r)
-    id <- start_job("run", c("run_pipeline.R", "--resume", sub(paste0("^", ROOT, "/"), "", normalizePath(r$dir, winslash = "/"))), "resume")
-    showNotification("Resuming the run…", type = "message")
+    start_job("run", c("run_pipeline.R", "--resume", sub(paste0("^", ROOT, "/"), "", normalizePath(r$dir, winslash = "/"))), "resume")
+    showNotification("Continuing the run…", type = "message")
+  })
+  observeEvent(input$run_again, {
+    r <- run(); req(r)
+    src <- r$manifest$spec_source %||% ""
+    if (!nzchar(src) || !file.exists(rp(src))) { showNotification("The spec of this run is no longer in specs/.", type = "error"); return() }
+    run_job_id(start_job("run", c("run_pipeline.R", src), basename(src)))
+    showNotification("Starting the analysis again…", type = "message")
+  })
+  observeEvent(input$based_on, {
+    r <- run(); req(r)
+    src <- r$manifest$spec_source %||% ""
+    sel_run(NULL); phase_view("question")
+    if (nzchar(src) && basename(src) %in% spec_files()) updateSelectInput(session, "spec_file", selected = basename(src))
+    showNotification("Based on this run's spec. Revise the question or hypothesis in step 1.", type = "message", duration = 6)
   })
 
   # ---------------- note modal ----------------
@@ -492,9 +657,9 @@ server <- function(input, output, session) {
     checks <- if (!is.null(run_id) && !is.null(stage)) {
       v <- validation(sel_run(), stage); vapply(v$checks %||% list(), function(k) k$id, "")
     } else character()
-    showModal(modalDialog(title = "Review note for Claude", size = "l", easyClose = TRUE,
-      p(class = "small text-body-secondary", "Saved in ", code("feedback/notes/"), ". Claude reads the open notes, changes the spec, a stage's run.R ",
-        "or SKILL.md on a branch, reruns the evaluations and writes back what it did."),
+    showModal(modalDialog(title = "Note for Claude", size = "l", easyClose = TRUE,
+      p(class = "small text-body-secondary", "Saved in ", code("feedback/notes/"), ". Tell Claude ", em("handle the dashboard notes"),
+        "; it changes the spec, a stage's run.R or SKILL.md, reruns the checks and answers here."),
       layout_columns(col_widths = c(4, 4, 4),
         selectInput("nm_kind", "Kind", c("issue (something is wrong)" = "issue", "idea (improvement)" = "idea",
                                          "request (task for Claude)" = "request", "question" = "question"), selected = kind),
@@ -518,8 +683,46 @@ server <- function(input, output, session) {
     removeModal(); showNotification("Note saved. Tell Claude: “handle the dashboard notes”.", type = "message", duration = 6)
   })
 
-  # ---------------- new run ----------------
-  observe(updateSelectInput(session, "data_file", choices = data_files(), selected = data_files()[1]))
+  # ---------------- a new analysis: question and data ----------------
+  observe(updateSelectInput(session, "spec_file", choices = spec_files(), selected = keep_or(isolate(input$spec_file), "example_outbreak.yaml")))
+  spec_status <- reactiveVal(NULL)
+  observeEvent(input$spec_file, { req(input$spec_file); updateTextAreaInput(session, "spec_text", value = read_text(rp("specs", input$spec_file))); spec_status(NULL) })
+  spec_text_d <- debounce(reactive(input$spec_text %||% ""), 600)
+  spec_now <- reactive({ s <- tryCatch(yaml.load(spec_text_d()), error = function(e) NULL); if (is.list(s)) s else list() })
+  spec_check_now <- reactive(check_spec_text(spec_text_d()))
+
+  output$q_checklist <- renderUI({
+    items <- question_items(spec_now())
+    tagList(h6(class = "mt-2", "Your protocol, so far"), checklist(items),
+      p(class = "small text-body-secondary mt-2 mb-0", "● still to pin down · ○ optional · The research question is locked when you approve it ",
+        "after the run's first stage; it cannot change afterwards."))
+  })
+  output$d_checklist <- renderUI({
+    s <- spec_now()
+    tagList(h6("What the analysis needs from your data"), checklist(data_items(s)),
+            h6(class = "mt-3", "Column mapping"), df_table(column_mapping(s)))
+  })
+
+  observeEvent(input$spec_new, showModal(modalDialog(title = "Start a new spec", easyClose = TRUE,
+    textInput("new_spec_id", "Short name for this analysis (letters, digits, _ and -)", placeholder = "measles_north_2026"),
+    p(class = "small text-body-secondary", "It starts as a copy of the worked example. Replace its question, data and choices with yours."),
+    footer = tagList(modalButton("Cancel"), actionButton("new_spec_ok", "Create", class = "btn-primary")))))
+  observeEvent(input$new_spec_ok, {
+    id <- gsub("[^A-Za-z0-9_-]", "_", trimws(input$new_spec_id))
+    if (!nzchar(id)) { showNotification("Give it a name.", type = "warning"); return() }
+    dest <- rp("specs", paste0(id, ".yaml"))
+    if (file.exists(dest)) { showNotification(sprintf("specs/%s.yaml exists already; selected it.", id), type = "warning") }
+    else writeLines(new_spec_text(id), dest)
+    removeModal()
+    updateSelectInput(session, "spec_file", choices = spec_files(), selected = basename(dest))
+    accordion_panel_open("spec_acc", "spec")
+  })
+  observeEvent(input$spec_ask_q, note_modal(kind = "request", text = paste0(
+    "Help me pin down the research question in specs/", input$spec_file, ": ask me what I want to know and fill in the question: block ",
+    "(population, exposure versus comparator, outcome, time frame, effect measure) and, if I expect an answer, the hypothesis: block ",
+    "with its rationale, without looking at the data.")))
+
+  observe(updateSelectInput(session, "data_file", choices = data_files(), selected = keep_or(isolate(input$data_file), data_files()[1])))
   observeEvent(input$upload, {
     f <- input$upload; dest <- rp("data", "raw", gsub("[^A-Za-z0-9_.-]", "_", f$name))
     if (file.exists(dest)) { showNotification(sprintf("%s already exists in data/raw; rename the file to add a new version.", basename(dest)), type = "error"); return() }
@@ -530,63 +733,44 @@ server <- function(input, output, session) {
   data_df <- reactive({ req(input$data_file); read.csv(rp("data", "raw", input$data_file), colClasses = "character", check.names = FALSE) })
   output$data_info <- renderUI({ df <- data_df(); p(class = "small", sprintf("%d rows · columns: ", nrow(df)), code(paste(names(df), collapse = ", "))) })
   output$data_preview <- renderDT(datatable(head(data_df(), 200), rownames = FALSE, class = "compact", options = list(pageLength = 8, scrollX = TRUE, dom = "tip")))
+  observeEvent(input$use_data, {
+    req(input$data_file)
+    updateTextAreaInput(session, "spec_text", value = set_spec_data(input$spec_text, input$data_file))
+    showNotification("The spec now points at this file, with the columns matched where the names were recognised. Save it before running.", type = "message", duration = 6)
+  })
 
-  observe(updateSelectInput(session, "spec_file", choices = spec_files(), selected = "example_outbreak.yaml"))
-  # selecting a data file selects its spec when one exists
-  observeEvent(input$data_file, {
-    s <- paste0(gsub("[^A-Za-z0-9_-]", "_", tools::file_path_sans_ext(input$data_file)), ".yaml")
-    if (s %in% spec_files()) updateSelectInput(session, "spec_file", selected = s)
-  }, ignoreInit = TRUE)
-  spec_status <- reactiveVal(NULL)
-  observeEvent(input$spec_file, { req(input$spec_file); updateTextAreaInput(session, "spec_text", value = read_text(rp("specs", input$spec_file))); spec_status(NULL) })
-  observeEvent(input$spec_draft, {
-    req(input$data_file)
-    id <- gsub("[^A-Za-z0-9_-]", "_", tools::file_path_sans_ext(input$data_file)); dest <- rp("specs", paste0(id, ".yaml"))
-    if (file.exists(dest)) { showNotification(sprintf("specs/%s.yaml exists already; selected it.", id), type = "warning") }
-    else writeLines(draft_spec(input$data_file), dest)
-    updateSelectInput(session, "spec_file", choices = spec_files(), selected = basename(dest))
-    updateTextAreaInput(session, "spec_text", value = read_text(dest))
-  })
-  observeEvent(input$spec_ask, {
-    req(input$data_file)
-    note_modal(kind = "request", text = sprintf(paste0("Draft the spec for data/raw/%s (Mode 1 of skills/epi-pipeline/SKILL.md): ",
-      "inspect the file read-only, map the columns, date formats, districts, cutoff date, and the generation interval for <pathogen> with its literature source. ",
-      "Save it as specs/%s.yaml; I will check and start the run in the dashboard."), input$data_file,
-      gsub("[^A-Za-z0-9_-]", "_", tools::file_path_sans_ext(input$data_file))))
-  })
   observeEvent(input$spec_check, spec_status(check_spec_text(input$spec_text)))
-  observeEvent(input$spec_save, {
-    req(input$spec_file)
-    if (input$spec_file == "example_outbreak.yaml") { showNotification("The example spec is the template; draft a new spec instead.", type = "warning"); return() }
-    writeLines(input$spec_text, rp("specs", input$spec_file)); spec_status(check_spec_text(input$spec_text))
-    showNotification(paste("Saved specs/", input$spec_file), type = "message")
-  })
+  save_spec <- function() {
+    if (input$spec_file == "example_outbreak.yaml" && !identical(trimws(read_text(rp("specs", input$spec_file))), trimws(input$spec_text))) {
+      showNotification("The worked example is the template and is not changed. Start a new spec to make your own.", type = "warning"); return(FALSE) }
+    writeLines(input$spec_text, rp("specs", input$spec_file)); TRUE
+  }
+  observeEvent(input$spec_save, { req(input$spec_file); if (save_spec()) { spec_status(check_spec_text(input$spec_text)); showNotification(paste0("Saved specs/", input$spec_file), type = "message") } })
   output$spec_result <- renderUI({
     s <- spec_status(); if (is.null(s)) return(NULL)
-    if (s$ok) div(class = "alert alert-success small py-2", "Spec passes the preflight check (contracts.yaml) and its columns exist in the data.")
-    else div(class = "alert alert-danger small py-2", strong("Spec problems:"), tags$ul(lapply(s$errors, tags$li)))
+    if (s$ok) div(class = "alert alert-success small py-2 mt-2", "The spec passes the preflight check and its columns exist in the data.")
+    else div(class = "alert alert-danger small py-2 mt-2", strong("Problems:"), tags$ul(lapply(s$errors, tags$li)))
   })
   observeEvent(input$run_start, {
     req(input$spec_file)
-    saved <- read_text(rp("specs", input$spec_file))
-    if (!identical(trimws(saved), trimws(input$spec_text))) { showNotification("Save the spec first: the run uses the saved file.", type = "warning"); return() }
-    s <- check_spec_text(saved); spec_status(s)
+    if (!save_spec()) return()
+    s <- check_spec_text(input$spec_text); spec_status(s)
     if (!s$ok) return()
     run_job_id(start_job("run", c("run_pipeline.R", file.path("specs", input$spec_file)), input$spec_file))
   })
+  # when the started run has a folder, open it
+  observe({
+    tick(); id <- run_job_id(); if (is.null(id)) return()
+    j <- job_info(id); dir <- trimws(sub("^Run folder:\\s*", "", grep("^Run folder:", j$output, value = TRUE)))
+    if (length(dir)) { run_job_id(NULL); sel_run(normalizePath(rp(tail(dir, 1)), winslash = "/")) }
+    else if (!j$alive) { run_job_id(NULL); showModal(modalDialog(title = "The run did not start", pre_box(paste(j$output, collapse = "\n"), "400px"), easyClose = TRUE)) }
+  })
   output$run_job <- renderUI({
     tick(); id <- run_job_id(); if (is.null(id)) return(NULL); j <- job_info(id)
-    dir <- sub("^Run folder:\\s*", "", grep("^Run folder:", j$output, value = TRUE))
-    tagList(h6(if (j$alive) sprintf("▶ running (%ds)", j$secs) else sprintf("finished, exit %s", j$exit)),
-            pre_box(paste(j$output, collapse = "\n"), "220px"),
-            if (length(dir)) actionButton("open_started", "Open run in the Runs tab", class = "btn-sm btn-primary"))
-  })
-  observeEvent(input$open_started, {
-    j <- job_info(run_job_id()); dir <- trimws(sub("^Run folder:\\s*", "", grep("^Run folder:", j$output, value = TRUE)))
-    if (length(dir)) { sel_run(normalizePath(rp(tail(dir, 1)), winslash = "/")); nav_select("nav", "Runs") }
+    div(class = "next-box next-busy", sprintf("Starting the run… (%ds)", j$secs))
   })
 
-  # ---------------- evaluate ----------------
+  # ---------------- workshop: evaluate ----------------
   observe({ if (!nzchar(isolate(input$score_label))) updateTextInput(session, "score_label", value = git_head()) })
   launch_eval <- function(kind, args, label) {
     if (any_alive(EVAL_KINDS)) { showNotification("An evaluation job is still running.", type = "warning"); return() }
@@ -630,30 +814,9 @@ server <- function(input, output, session) {
             copy_box(human_cmd('evals/score.R --promote --by "Your Name" --label="what changed"')))
   })
 
-  # ---------------- skills ----------------
+  # ---------------- workshop: skills ----------------
   skill_dir <- reactive(rp("skills", input$skill))
   code_html <- function(f) if (file.exists(f)) pre_box(read_text(f), "70vh") else p(class = "text-body-secondary", "(no file)")
-  # ---------------- knowledge ----------------
-  ledger <- reactivePoll(3000, session, function() mtime(rp("knowledge", "ledger.jsonl")), ledger_entries)
-  output$ledger <- renderUI({
-    l <- ledger()
-    if (!length(l)) return(p(class = "text-body-secondary", "Empty: no completed analysis has stated a hypothesis yet. Add a ",
-                             code("hypothesis:"), " block to a spec (see the commented example in ", code("specs/example_outbreak.yaml"), ")."))
-    g <- function(x, ...) { v <- x; for (k in c(...)) v <- v[[k]] %||% NULL; if (is.null(v)) "" else paste(format(unlist(v)), collapse = ", ") }
-    df_table(do.call(rbind, lapply(l, function(x) data.frame(
-      seq = g(x, "seq"), recorded = substr(g(x, "recorded"), 1, 16), run = g(x, "run_id"),
-      hypothesis = paste0(g(x, "hypothesis", "id"), "@", g(x, "hypothesis", "version")),
-      statement = g(x, "hypothesis", "statement"), r = g(x, "estimate", "estimate"),
-      lower = g(x, "estimate", "lower"), upper = g(x, "estimate", "upper"), drift = g(x, "drift"),
-      outcome = g(x, "outcome")))))
-  })
-  output$theory <- renderUI({
-    tick(); t <- read_text(rp("knowledge", "THEORY.md"))
-    tagList(if (nzchar(t)) div(class = "markdown-body", HTML(md_html(t))) else p(class = "text-body-secondary", "Not written yet."),
-            p(class = "small text-body-secondary mt-2", "Updating the theory writes to the protected knowledge/ folder; run it yourself:"),
-            copy_box(human_cmd("framework/learn.R status")))
-  })
-
   output$skill_md <- renderUI({ tick(); md <- read_text(file.path(skill_dir(), "SKILL.md")); md <- sub("(?s)^---.*?---\\s*", "", md, perl = TRUE)
     div(class = "markdown-body", HTML(md_html(md))) })
   output$skill_run <- renderUI({ tick(); code_html(file.path(skill_dir(), "scripts", "run.R")) })
@@ -667,7 +830,30 @@ server <- function(input, output, session) {
   output$skill_log <- renderUI(pre_box(git("log", "--format=%h %ad %an  %s", "--date=short", "-n", "30", "--", paste0("skills/", input$skill)), "70vh"))
   output$git_info <- renderUI({ tick(); div(class = "small", "Branch ", code(git_branch()), br(), "HEAD ", code(git_head())) })
 
-  # ---------------- notes ----------------
+  # ---------------- knowledge (Learn step and Workshop) ----------------
+  ledger <- reactivePoll(3000, session, function() mtime(rp("knowledge", "ledger.jsonl")), ledger_entries)
+  ui_ledger <- function() {
+    l <- ledger()
+    if (!length(l)) return(p(class = "text-body-secondary", "Empty: no completed analysis has stated a hypothesis yet. ",
+                             "Every completed analysis with a hypothesis adds one line, written by the pipeline only."))
+    g <- function(x, ...) { v <- x; for (k in c(...)) v <- v[[k]] %||% NULL; if (is.null(v)) "" else paste(format(unlist(v)), collapse = ", ") }
+    df_table(do.call(rbind, lapply(l, function(x) data.frame(
+      seq = g(x, "seq"), recorded = substr(g(x, "recorded"), 1, 16), run = g(x, "run_id"),
+      hypothesis = paste0(g(x, "hypothesis", "id"), "@", g(x, "hypothesis", "version")),
+      statement = g(x, "hypothesis", "statement"), r = g(x, "estimate", "estimate"),
+      lower = g(x, "estimate", "lower"), upper = g(x, "estimate", "upper"), drift = g(x, "drift"),
+      outcome = g(x, "outcome")))))
+  }
+  ui_theory <- function() {
+    t <- read_text(rp("knowledge", "THEORY.md"))
+    tagList(if (nzchar(t)) div(class = "markdown-body", HTML(md_html(t))) else p(class = "text-body-secondary", "Not written yet."),
+            p(class = "small text-body-secondary mt-2", "Updating this summary writes to the protected knowledge/ folder; run it yourself:"),
+            copy_box(human_cmd("framework/learn.R status")))
+  }
+  output$ledger_ws <- renderUI(ui_ledger())
+  output$theory_ws <- renderUI({ tick(); ui_theory() })
+
+  # ---------------- workshop: notes ----------------
   notes_df <- reactive({
     n <- notes()
     n <- switch(input$notes_filter, active = Filter(function(x) x$status %in% c("open", "in_progress"), n),
@@ -684,17 +870,17 @@ server <- function(input, output, session) {
     id <- sel_note()
     if (is.null(id)) return(tagList(p(class = "text-body-secondary", "Select a note."),
       h6("How the loop works"), tags$ol(class = "small",
-        tags$li("Leave notes on runs, stages, checks or skills (buttons on each page)."),
+        tags$li("Leave notes on analyses, stages, checks or skills (the note buttons on each page)."),
         tags$li("Tell Claude: ", em("handle the dashboard notes"), "."),
         tags$li("Claude fixes the spec, a stage's run.R or SKILL.md on a branch, reruns lint, probes and the evaluation, and answers each note here."),
-        tags$li("Check the result (Evaluate → History, Skills → Changes, a new run), then mark the note done or reopen it."))))
+        tags$li("Check the result, then mark the note done or reopen it."))))
     n <- read_json_safe(file.path(NOTE_DIR, paste0(id, ".json")))
     tagList(div(badge(if (n$status == "done") "passed" else "paused", n$status), " ", strong(n$kind), " · ", n$created),
       p(class = "small text-body-secondary", note_target(n)),
       div(class = "border rounded p-2 mb-2", style = "white-space:pre-wrap", n$text),
       if (nzchar(n$response %||% "")) div(class = "border border-success rounded p-2 mb-2", strong("Claude: "), div(style = "white-space:pre-wrap", n$response),
         if (length(n$changed_files)) div(class = "small mt-1", "Changed: ", lapply(unlist(n$changed_files), function(f) tagList(code(f), " ")))),
-      if (!is.null(n$target$run_id)) actionButton("note_open_run", "Open run", class = "btn-sm"),
+      if (!is.null(n$target$run_id)) actionButton("note_open_run", "Open the analysis", class = "btn-sm"),
       div(class = "d-flex gap-2 mt-2", lapply(setdiff(NOTE_STATUSES, n$status), function(s)
         actionButton(paste0("ns_", s), paste("Mark", gsub("_", " ", s)), class = "btn-sm btn-outline-secondary"))))
   })
@@ -702,7 +888,7 @@ server <- function(input, output, session) {
   observeEvent(input$note_open_run, {
     n <- read_json_safe(file.path(NOTE_DIR, paste0(sel_note(), ".json")))
     d <- run_dirs(TRUE); d <- d[basename(d) == n$target$run_id]
-    if (length(d)) { sel_run(d[1]); nav_select("nav", "Runs") }
+    if (length(d)) { sel_run(d[1]); nav_select("nav", "Analysis") }
   })
 }
 

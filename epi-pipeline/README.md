@@ -113,14 +113,21 @@ Beside the per-run `dashboard.html` (v0.5, observe only), an interactive review 
 Rscript dashboard/start.R          # http://127.0.0.1:8787  (needs shiny, bslib, DT, commonmark, processx)
 ```
 
-| Tab | What you do there |
+**Analysis** is one path in five steps. A progress bar shows where an analysis is, and a *What's next*
+line names the one thing that is yours to do. Each checkpoint belongs to the step it concludes.
+
+| Step | What happens there |
 |---|---|
-| **New run** | upload a linelist to `data/raw/` (read-only, not committed), draft or edit a spec (PECO question, optional hypothesis), check it against `contracts.yaml`, start a run |
-| **Runs** | follow a run live: per stage the guard steps (script, contract, validator, Z3, OWL/SHACL); the PECO question and the hypothesis outcome; per stage the validator checks, Z3 obligations, SHACL shapes, outputs and logs; the report, the RO-Crate, all proofs, `log.jsonl` and provenance. At a checkpoint: what to review and the approval command for your terminal, then *Resume* |
-| **Evaluate** | lint, Z3 requirement and architecture checks, the adversarial probes and the scored evaluation cases; scoreboard, history per change, calibration, baseline |
-| **Skills** | each stage's `SKILL.md`, `run.R`, `validate.R`, the changes against `main` and their history |
-| **Knowledge** | the hypotheses tested so far (`knowledge/ledger.jsonl`) and the current theory |
-| **Notes** | review notes on runs, stages, checks or skills, with the agent's answers |
+| **1 Question** | the PECO question and your hypothesis (optional, stated before the data) as a checklist; a new analysis starts from a new spec. Ends with the *protocol* approval |
+| **2 Data** | upload a linelist to `data/raw/` (read-only, not committed), match its columns, check the spec against `contracts.yaml`, start the run; then the cleaning report, flags and ledger. Ends with the *clean* approval |
+| **3 Run** | the remaining stages, each with its guard steps (script, contract, validator, Z3, OWL/SHACL), outputs, checks and logs; all proofs; `log.jsonl` and provenance. The *model* approval is the last stop |
+| **4 Results** | the finding, the estimates, the hypothesis outcome, the figures, the report and the RO-Crate |
+| **5 Learn** | what the run adds: the knowledge ledger, the current theory, notes on the run, and a new analysis based on this one |
+
+**Workshop** (menu) is for improving the pipeline: **Evaluate** (lint, Z3 requirement and architecture
+checks, adversarial probes, scored evaluation cases, scoreboard, history, calibration, baseline),
+**Skills** (each stage's `SKILL.md`, `run.R`, `validate.R`, changes and history), **Knowledge** and
+**Notes** (review notes on runs, stages, checks or skills, with the agent's answers).
 
 The loop: run → review → leave notes → ask the agent to *handle the dashboard notes*
 (orchestrator skill, Mode 3) → check the new run and the evaluation history → mark notes done →

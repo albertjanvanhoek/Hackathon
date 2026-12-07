@@ -60,11 +60,35 @@ run_summary <- function(dir) {
   ev <- read_events(dir)
   res <- read_json_safe(file.path(dir, "05_report", "results.json"))
   done <- STAGES[file.exists(file.path(dir, "stages", paste0(STAGES, ".json")))]
-  list(id = basename(dir), dir = dir, root = basename(dirname(dir)) ,
+  st <- read_json_safe(file.path(dir, "run_status.json"))
+  at <- if (length(st$completed_stages)) tail(unlist(st$completed_stages), 1) else ""
+  sp <- tryCatch(read_yaml(file.path(dir, "input", "spec.yaml")), error = function(e) list())
+  list(id = basename(dir), dir = dir, root = basename(dirname(dir)),
+       title = if (identical(m$mode, "evaluation")) paste("Test case:", sub("_\\d{8}-\\d{6}_[0-9a-f]+$", "", sub("^eval-", "", basename(dir))))
+               else txt(sp$analysis$question %||% sp$analysis$id %||% basename(dir)),
+       paused_at = at, approved = nzchar(at) && file.exists(file.path(dir, "approvals", paste0(at, ".json"))),
+       stale = is_stale(dir, m),
        evaluation = identical(m$mode, "evaluation"), created = m$created %||% "",
        spec_source = m$spec_source %||% "", raw_source = m$raw_source %||% "",
        status = run_state(dir, ev), n_done = length(done), verdict = res$verdict %||% "",
        hypothesis = if (isTRUE(res$hypothesis$present)) res$hypothesis$outcome else "")
+}
+
+# The pipeline code's digest now (as framework/lib.R computes it), recomputed only when a code file changes.
+# A paused run started with other code can no longer be approved or resumed (the approval is bound to the code).
+code_digest_cache <- new.env()
+current_code_digest <- function() {
+  old <- setwd(ROOT); on.exit(setwd(old))
+  f <- LIB$code_files(); key <- paste(f, mtime(f), collapse = "|")
+  if (!identical(key, code_digest_cache$key)) {
+    code_digest_cache$key <- key
+    code_digest_cache$val <- tryCatch(LIB$code_digest(), error = function(e) "")
+  }
+  code_digest_cache$val
+}
+is_stale <- function(dir, m = read_json_safe(file.path(dir, "manifest.json"))) {
+  st <- read_json_safe(file.path(dir, "run_status.json"))
+  identical(st$status, "paused") && nzchar(m$code_digest %||% "") && !identical(m$code_digest, current_code_digest())
 }
 
 list_runs <- function(include_evals = TRUE) {
@@ -212,6 +236,131 @@ check_spec_text <- function(text) {
     }
   }
   list(ok = !length(errs), errors = errs, spec = spec)
+}
+
+# ---- the analysis path: the five steps a person goes through ----------------------------------
+# The pipeline's stages map onto them; each checkpoint belongs to the step it concludes:
+# protocol -> Question, clean -> Data, model -> Run.
+PHASES <- c(question = "Question", data = "Data", run = "Run", results = "Results", learn = "Learn")
+PHASE_STAGES <- list(question = "protocol", data = "clean", run = c("analyse", "model", "visualise", "report", "package"))
+STAGE_PLAIN <- c(protocol = "research question", clean = "data cleaning", analyse = "counts and incidence",
+                 model = "growth model", visualise = "figures", report = "report", package = "research package")
+CHECKPOINT_WHAT <- c(protocol = "the research question as it will be answered, and the data dictionary",
+                     clean = "the cleaning: the counts, the flagged records and every change that was made",
+                     model = "the estimates and the onset-completeness diagnostic")
+phase_of_stage <- function(s) names(PHASE_STAGES)[vapply(PHASE_STAGES, function(x) s %in% x, TRUE)]
+
+# state of each step for a run: done, your_turn, failed, active, ready or todo
+run_phases <- function(stages, status) {
+  st <- setNames(vapply(stages, `[[`, "", "state"), vapply(stages, `[[`, "", "stage"))
+  ph <- vapply(names(PHASE_STAGES), function(p) {
+    s <- st[PHASE_STAGES[[p]]]
+    if (all(s %in% c("passed", "approved"))) "done"
+    else if (any(s == "awaiting approval")) "your_turn"
+    else if (any(s %in% c("failed", "interrupted"))) "failed"
+    else if (any(s %in% c("running", "passed", "approved"))) "active"
+    else "todo"
+  }, "")
+  fin <- if (identical(status, "completed")) "ready" else "todo"
+  c(ph, results = fin, learn = fin)
+}
+current_phase <- function(ph) {
+  open <- names(PHASE_STAGES)[ph[names(PHASE_STAGES)] != "done"]
+  if (length(open)) open[1] else "results"
+}
+
+# ---- reading a spec as a checklist ---------------------------------------------------------------
+txt <- function(x) if (is.null(x)) "" else paste(unlist(x), collapse = ", ")
+is_filled <- function(x) {
+  v <- trimws(as.character(unlist(x)))
+  length(v) > 0 && all(nzchar(v)) && !any(grepl("to be filled in|^TODO", v, ignore.case = TRUE))
+}
+sel_text <- function(x, what) if (is.null(x) || identical(x, "all")) paste("all", what) else paste0(what, ": ", txt(x))
+region_text <- function(r) {
+  if (is.null(r) || !length(r)) return("no region stated")
+  k <- names(r)[1]; v <- unlist(r[[1]])
+  switch(k, at_least = sprintf("r ≥ %s per day", v), at_most = sprintf("r ≤ %s per day", v),
+         between = sprintf("%s ≤ r ≤ %s per day", v[1], v[2]), outside = sprintf("r < %s or r > %s per day", v[1], v[2]),
+         paste(k, txt(v)))
+}
+EFFECT_PLAIN <- c(log_incidence_rate_ratio_per_day = "growth rate r per day (exp(r) is the day-to-day rate ratio)")
+
+# the protocol items the Question step must pin down
+question_items <- function(s) {
+  q <- s$question %||% list(); h <- s$hypothesis; pop <- q$population %||% list()
+  age <- pop$age_years
+  age_txt <- if (is.null(age) || identical(age, "all")) "all ages" else sprintf("ages %s to %s", age[[1]], age[[2]])
+  fw <- s$model$fit_window
+  em <- txt(q$effect_measure)
+  list(
+    list(label = "Research question", ok = is_filled(q$text), value = txt(q$text)),
+    list(label = "Population", ok = is_filled(pop$description),
+         value = sprintf("%s (%s; %s; %s)", txt(pop$description), sel_text(pop$districts, "districts"), sel_text(pop$sex, "sexes"), age_txt)),
+    list(label = "Exposure versus comparator", ok = is_filled(q$exposure$description) && is_filled(q$comparator$description),
+         value = sprintf("%s versus %s", txt(q$exposure$description), txt(q$comparator$description))),
+    list(label = "Outcome", ok = is_filled(q$outcome$description), value = txt(q$outcome$description)),
+    list(label = "Time frame", ok = is_filled(s$data$cutoff_date) && is_filled(fw),
+         value = sprintf("data up to %s; fit window %s", txt(s$data$cutoff_date),
+                         if (identical(fw, "auto")) "chosen automatically from the data" else paste(unlist(fw), collapse = " to "))),
+    list(label = "Effect measure", ok = is_filled(q$effect_measure),
+         value = sprintf("%s, with a %s%% interval", if (em %in% names(EFFECT_PLAIN)) EFFECT_PLAIN[[em]] else em, 100 * (q$confidence_level %||% 0.95))),
+    list(label = "Hypothesis", optional = TRUE, ok = !is.null(h) && is_filled(h$statement) && length(h$region) > 0,
+         value = if (is.null(h)) "None stated. Without one the analysis is descriptive: it estimates, but tests no expectation."
+                 else sprintf("%s (%s). Why you expect it: %s", txt(h$statement), region_text(h$region), txt(h$rationale %||% "not given"))))
+}
+
+raw_header <- function(raw) if (is.character(raw) && length(raw) == 1 && file.exists(rp(raw)))
+  names(read.csv(rp(raw), nrows = 1, check.names = FALSE)) else NULL
+
+# the items the Data step must pin down, and the column mapping
+data_items <- function(s) {
+  raw <- s$data$raw_path; hdr <- raw_header(raw)
+  cols <- unlist(s$data$columns)
+  gi <- s$model$generation_interval
+  list(
+    list(label = "Data file", ok = !is.null(hdr), value = if (is.null(hdr)) sprintf("%s not found", txt(raw)) else txt(raw)),
+    list(label = "Columns", ok = !is.null(hdr) && length(cols) > 0 && all(cols %in% hdr),
+         value = sprintf("%d of %d matched to a column in your file", sum(cols %in% hdr), length(cols))),
+    list(label = "Data cutoff date", ok = is_filled(s$data$cutoff_date), value = txt(s$data$cutoff_date)),
+    list(label = "District list", ok = is_filled(s$reference$districts), value = txt(s$reference$districts)),
+    list(label = "Generation interval", ok = is_filled(gi$mean) && is_filled(gi$sd),
+         value = sprintf("mean %s days, sd %s days (state its literature source in the spec)", txt(gi$mean), txt(gi$sd))))
+}
+column_mapping <- function(s) {
+  cols <- unlist(s$data$columns); hdr <- raw_header(s$data$raw_path)
+  if (!length(cols)) return(NULL)
+  data.frame(needed = names(cols), `column in your file` = unname(cols), found = ifelse(unname(cols) %in% hdr, "✓", "✗"), check.names = FALSE)
+}
+
+COLUMN_GUESSES <- list(case_id = c("case_id", "id", "caseid", "case"), date_onset = c("date_onset", "onset", "onset_date", "symptom_onset"),
+                       date_report = c("date_report", "reported", "report_date", "date_reported", "notification_date"),
+                       sex = c("sex", "gender"), age_years = c("age_years", "age"), district = c("district", "region", "area", "municipality"))
+
+# point a spec text at a data file and guess its column mapping; comments in the spec are kept
+set_spec_data <- function(text, data_file) {
+  L <- strsplit(text, "\n", fixed = TRUE)[[1]]
+  L <- sub("^(\\s*raw_path:\\s*)[^#]*?(\\s*#.*)?$", paste0("\\1data/raw/", data_file, "\\2"), L)
+  hdr <- names(read.csv(rp("data", "raw", data_file), nrows = 1, check.names = FALSE))
+  start <- grep("^  columns:\\s*(#.*)?$", L)
+  if (length(start)) {
+    i <- start[1] + 1
+    while (i <= length(L) && grepl("^\\s{4,}\\S", L[i])) {
+      m <- regmatches(L[i], regexec("^(\\s+)([a-z_]+):\\s*([^#]*?)\\s*(#.*)?$", L[i]))[[1]]
+      if (length(m) && m[3] %in% names(COLUMN_GUESSES) && !(m[4] %in% hdr)) {
+        hit <- hdr[tolower(hdr) %in% COLUMN_GUESSES[[m[3]]]]
+        L[i] <- paste0(m[2], m[3], ": ", if (length(hit)) hit[1] else paste0("TODO_", m[3]), if (nzchar(m[5])) paste0("   ", m[5]) else "")
+      }
+      i <- i + 1
+    }
+  }
+  paste(L, collapse = "\n")
+}
+
+# a new spec: the example's text (comments included) under a new analysis id
+new_spec_text <- function(id) {
+  L <- readLines(rp("specs", "example_outbreak.yaml"), warn = FALSE)
+  L <- sub("^(\\s*id:\\s*)example_outbreak\\b", paste0("\\1", id), L)
+  c(sprintf("# Spec for '%s', started from specs/example_outbreak.yaml: replace the example's question, data and choices with yours.", id), L)
 }
 
 # a first draft from the example spec, with the column mapping guessed from the header

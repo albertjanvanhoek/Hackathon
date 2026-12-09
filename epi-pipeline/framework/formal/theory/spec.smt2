@@ -91,3 +91,15 @@
 (assert (not (forall ((s String)) (=> (is_checkpoint s) (is_stage s)))))
 (check-sat)
 (pop 1)
+
+;; @obligation id=outcome_handling_consistent kind=instance
+;; @desc The outcome handling (v0.9) uses known codes; counting by report date imputes and nowcasts nothing; the adjustment parameters are in range and the model fits M >= 2 series exactly when something is imputed or nowcast.
+(push 1)
+(echo "@obligation outcome_handling_consistent")
+(assert (not (and (<= 0 oh_basis 1) (<= 0 oh_missing 1) (<= 0 oh_recent 1)
+                  (=> (= oh_basis 1) (and (= oh_missing 0) (= oh_recent 0)))
+                  (<= 2 adj_imputations 200) (<= 1 adj_max_delay 120) (<= 1 adj_donor_window 60) (<= 1 adj_min_donors)
+                  (> adj_delay_drift_days 0.0)
+                  (= adj_M (ite (or (= oh_missing 1) (= oh_recent 1)) adj_imputations 1)))))
+(check-sat)
+(pop 1)

@@ -211,3 +211,25 @@
                                 (in_region h_kind h_a h_b hx) (not (in_region h_kind h_a h_b hy)))))
 (check-sat)
 (pop 1)
+
+;; ---- outcome handling (v0.9) ---------------------------------------------------------------------
+;; Facts: q_oh_basis, q_oh_missing, q_oh_recent, q_n_series, q_drift_completeness, q_drift_delay from
+;; 00_protocol/question.json; oh_*, adj_M from the spec.
+
+;; @obligation id=outcome_handling_matches_spec kind=instance
+;; @desc The outcome handling in question.json (date basis, missing onset dates, recent days, number of series) is the spec's.
+(push 1)
+(echo "@obligation outcome_handling_matches_spec")
+(assert (not (and (= q_oh_basis oh_basis) (= q_oh_missing oh_missing) (= q_oh_recent oh_recent) (= q_n_series adj_M))))
+(check-sat)
+(pop 1)
+
+;; @obligation id=drift_rule_covers_uncorrected_bias kind=instance
+;; @desc The drift sources stated in question.json are those of observation_drift_of for this handling, and for the default handling (onset, exclude, trim) the rule is exactly the v0.8 completeness rule.
+(push 1)
+(echo "@obligation drift_rule_covers_uncorrected_bias")
+(assert (not (and (= q_drift_completeness (completeness_bias_uncorrected q_oh_basis q_oh_missing))
+                  (= q_drift_delay (delay_bias_relevant q_oh_basis q_oh_missing q_oh_recent))
+                  (forall ((cd Bool) (dd Bool)) (= (observation_drift_of 0 0 0 cd dd) cd)))))
+(check-sat)
+(pop 1)

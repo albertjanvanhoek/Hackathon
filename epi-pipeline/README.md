@@ -1,4 +1,4 @@
-# epi-pipeline v0.8 — a framework for agent-run outbreak analysis
+# epi-pipeline v0.9 — a framework for agent-run outbreak analysis
 
 An end-to-end pipeline from a raw linelist to a report and a FAIR package, built from SKILL.md
 files with deterministic R scripts, driven by a harness that decides — independently of the
@@ -36,6 +36,17 @@ Each completed run appends its outcome to a hash-chained ledger (`knowledge/ledg
 hypothesis (version 2, 3, …) is admitted only if Z3 shows it cites and is compatible with every earlier run
 of its lineage, changes the claim and can still be contradicted. `Rscript framework/learn.R status` writes the
 current theory (`THEORY.md`, `theory.smt2`) ([§11](docs/ARCHITECTURE.md)).
+**v0.9** (9 Dec 2026) prepares the pipeline for **messy observation processes**. The question's outcome can now
+say, before the data, how dates are handled: `missing_onset: impute` imputes missing onset dates from the report
+date (delays from cases with both dates reported nearby, same district when possible; M imputations with an
+approximate Bayesian bootstrap, pooled with Rubin's rules); `recent_days: nowcast` corrects the most recent days
+for reporting delay (truncation-corrected delay distribution as an offset) instead of dropping them;
+`date_basis: report` counts by report date when onset dates are absent. The analyse stage reports how missingness
+depends on district, sex, age and report week. One rule (`observation_drift_of`) decides which drift diagnostic
+(onset completeness, delay to report) can bias the chosen method, and the verdict uses only those. Validators refit
+and pool independently and Z3 checks conservation, the nowcast fractions and the drift rule. Defaults reproduce
+v0.8 exactly. Three new evaluation cases and a calibration over seeds
+([`evals/calibration_adjusted.md`](evals/calibration_adjusted.md)) ([§12](docs/ARCHITECTURE.md)).
 Paper draft on the method (feasibility study): [`docs/PAPER.md`](docs/PAPER.md).
 Design: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The request, formalised and traced:
 [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md).
@@ -152,7 +163,8 @@ a human promotes the baseline and merges. Approvals (PIN or terminal) and baseli
 
 The spec's `question:` block defines population (unique recorded cases notified by the cutoff,
 restricted by `districts`, `sex`, `age_years`), exposure and comparator (onset on day t+1 vs t
-within the time frame), outcome (population cases with a known onset date per day), effect
+within the time frame), outcome (population cases with a known onset date per day; since v0.9
+optionally with missing onsets imputed, recent days nowcast, or counted by report date), effect
 measure (`log_incidence_rate_ratio_per_day` = r) and confidence level. The `protocol` stage
 resolves it — from the spec alone — into `00_protocol/question.json` (operational definitions,
 time frame, derived quantities, handling of missing onset dates, the fixed decision rule,
@@ -257,6 +269,14 @@ through the new harness and now gives `uncertain_observation`.
 - The free-text PECO descriptions are not checked against the operational definitions; a human
   does that at the `protocol` checkpoint.
 - Only question type `growth_trend` is implemented.
+- Imputing onset dates assumes they are missing at random given report date and district; that cannot be
+  tested (missingness by observed variables is reported). The nowcast assumes a stable delay over the period
+  (checked by the delay diagnostic, which raises a false alarm in 2–5% of stable data but has little power: it caught a
+  delay growing from 4 to 10 days in only 20% of simulated runs, where every method was biased) and few delays above
+  `max_delay_days`. Onsets imputed before the first known onset are left out,
+  which flattens the curve if the outbreak started at the beginning of the series (warned).
+- Z3 checks the imputed series grouped by day and by imputation (per-row identities are the validator's): tables
+  of thousands of rows under a quantifier are beyond what Z3 decides in seconds.
 - RO-Crate validation with an external validator (roc-validator 0.14, `--offline`) passed every
   RO-Crate 1.2 check except the two that must download the JSON-LD context, which this
   environment could not reach. The Process Run Crate profile was not validated externally here;
@@ -268,7 +288,7 @@ through the new harness and now gives `uncertain_observation`.
   follows but does not detect what is missing (that is SHACL's job); the lineage shape finds the
   spec, raw data and question by path suffix; the `epi:` namespace is not yet published.
 - The `analyse` instance grows with the number of distinct record patterns (district, sex, age,
-  onset day, report week). Tested once with 13,125 raw rows (9,501 patterns): Z3 took 4 s for
+  onset day, report day; v0.8 used the report week, so v0.9 has more patterns). Tested once with 13,125 raw rows (9,501 patterns): Z3 took 4 s for
   that step. Not tested on large surveillance datasets.
 
 - The hook matches text and can be bypassed; only OS-level read-only permissions *prevent*
@@ -293,7 +313,7 @@ through the new harness and now gives `uncertain_observation`.
 | `experiments/specification/` | task-invalid and valid variants, unit tests, property functions, comparator runner, results (v0.7) |
 | `experiments/agent/` | draft protocol of the controlled agent study (v0.7) |
 | `knowledge/` | the knowledge ledger of real analyses (`ledger.jsonl`, append-only, hash-chained) and the current theory written by `framework/learn.R status` (v0.8) |
-| `requirements.yaml` | the requests (v0.2–v0.8) as traced requirements (rendered in `docs/REQUIREMENTS.md`) |
+| `requirements.yaml` | the requests (v0.2–v0.9) as traced requirements (rendered in `docs/REQUIREMENTS.md`) |
 | `run_pipeline.R` | harness |
 | `framework/` | lib, validator helper, approve, lint, requirements check, skill standard and template, tool policy, guardrails |
 | `framework/formal/` | Z3 layer: `smt.R`, `facts.R`, `prove.R`, `theory/*.smt2` |

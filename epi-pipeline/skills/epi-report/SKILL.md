@@ -17,14 +17,20 @@ Exactly the verdict in `results.json`, derived by rule:
 
 | verdict | rule | headline starts with |
 |---|---|---|
-| `uncertain_observation` | onset-date completeness drift detected | "Recorded cases with a known onset date changed … may reflect reporting" |
+| `uncertain_observation` | observation drift detected (v0.9: `observation_drift` by the protocol's rule; by default onset-date completeness drift) | "Recorded cases with a known onset date changed … may reflect reporting" |
 | `growing` | lower bound of r > 0 | "Recorded cases with a known onset date are increasing …" |
 | `declining` | upper bound of r < 0 | "… are decreasing …" |
 | `uncertain` | interval of r includes 0 | "The trend … is uncertain" |
 
+"Recorded cases with a known onset date" is the default claim subject; with the v0.9 outcome
+handling the headline names the protocol's subject instead (for example "Recorded cases by onset
+date (missing onset dates imputed, recent days corrected for reporting delay)" or "Recorded cases by
+report date"), and the uncertain_observation headline names the diagnostic that drifted.
+
 The report must not be used to claim that "the outbreak is growing"; the headline is about
-recorded onset-dated cases, and the interpretation line states the conditions under which it
-describes the outbreak.
+recorded cases as counted, and the interpretation line states the conditions under which it
+describes the outbreak. When anything was imputed or nowcast, the report also gives the unadjusted
+estimate for comparison.
 
 ## Inputs and outputs
 See `contracts.yaml` → `report`. `results.json` holds aggregates only; `report.md` is
@@ -40,8 +46,8 @@ rendered from it, `report.html` from `report.md` (a failed conversion fails the 
 - None beyond those listed in the report's caveats (taken from `model_report.json`).
 
 ## Validator
-- `verdict_recomputed`: verdict recomputed from `estimates.csv` and the completeness diagnostic.
-- `headline_matches_verdict`: the single key-finding line equals `results.json` and its wording and numbers fit the verdict.
+- `verdict_recomputed`: verdict recomputed from `estimates.csv` and the drift rule for the spec's outcome handling (v0.9: onset completeness and/or delay drift; by default completeness only).
+- `headline_matches_verdict`: the single key-finding line equals `results.json`, its wording and numbers fit the verdict, and it names the protocol's claim subject.
 - `numbers_bound_to_estimates`: estimates table row by row; every "R = x" in the text is an R value.
 - `caveats_present`: all model warnings and assumptions appear.
 - `figures_resolve`: both figure links exist.
@@ -62,6 +68,8 @@ rendered from it, `report.html` from `report.md` (a failed conversion fails the 
 - `hypothesis_outcome_entailed` (v0.8): the reported hypothesis outcome is the one `hyp_outcome_of` gives for the interval, region and drift flag.
 
 ## Failure probes
+- `imputation_corrects_completeness_drift` (v0.9): flat incidence with rising onset completeness, onsets imputed: verdict uncertain, headline names the imputation.
+- `report_date_basis_runs` (v0.9): a linelist without any onset date is analysed by report date end to end.
 - `formal_report_outbreak_claim`: an outbreak-level sentence added to the report; Z3 must refuse it.
 - `report_false_headline`: headline changed to the opposite direction; must fail.
 - `report_extra_R`: an invented R value appended to the text; must fail.

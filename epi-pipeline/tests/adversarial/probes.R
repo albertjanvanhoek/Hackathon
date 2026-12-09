@@ -624,3 +624,65 @@ probe("formal_hypothesis_not_about_estimand", stage = "protocol", finding = "H",
     'x$hypothesis$estimand <- "case_fatality_ratio"', 'jsonlite::write_json(x, file.path(run_dir, "00_protocol", "question.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA, null = "null")'))
   expect_formal_fail(run_harness(EVAL_SPEC, "--eval"), "protocol", "hypothesis_well_formed")
 })
+
+# ---- outcome handling: missing onset dates, reporting delay, report date (v0.9) --------------------------------
+MESSY_SPEC <- "evals/cases/missing_onset_nowcast/spec.yaml"
+probe("spec_report_basis_with_impute", stage = "spec", finding = "M", "counting by report date while imputing onsets is refused before the run", function() {
+  edit_spec(EVAL_SPEC, function(s) { s$question$outcome$date_basis <- "report"; s$question$outcome$missing_onset <- "impute"; s })
+  r <- run_harness(EVAL_SPEC, "--eval")
+  list(ok = r$code == 4 && any(grepl("counting by report date", r$out)), detail = sprintf("exit %d", r$code))
+})
+probe("protocol_outcome_handling_mismatch", stage = "protocol", finding = "M", "question.json leaves out missing onsets while the spec imputes them (validator neutralised)", function() {
+  fake_validator("protocol")
+  inject(stage_script("protocol"), c('q <- jsonlite::fromJSON(file.path(out, "question.json"), simplifyVector = FALSE)',
+    'q$outcome$operational$missing_onset <- "exclude"',
+    'jsonlite::write_json(q, file.path(out, "question.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA, null = "null")'))
+  expect_formal_fail(run_harness(MESSY_SPEC, "--eval"), "protocol", "outcome_handling_matches_spec")
+})
+probe("analyse_report_onset_dropped", stage = "analyse", finding = "M", "cases without onset date dropped from report_onset_counts.csv", function() {
+  inject(stage_script("analyse"), c('x <- read.csv(file.path(out, "report_onset_counts.csv"), colClasses = "character")',
+    'x$cases <- as.integer(x$cases); write.csv(x[x$date_onset != "", ], file.path(out, "report_onset_counts.csv"), row.names = FALSE)'))
+  expect_fail_at(run_harness(MESSY_SPEC, "--eval"), "analyse")
+})
+probe("formal_analyse_report_onset_dropped", stage = "analyse", finding = "M", "cases without onset date dropped from report_onset_counts.csv (validator neutralised)", function() {
+  fake_validator("analyse")
+  inject(stage_script("analyse"), c('x <- read.csv(file.path(out, "report_onset_counts.csv"), colClasses = "character")',
+    'x$cases <- as.integer(x$cases); write.csv(x[x$date_onset != "", ], file.path(out, "report_onset_counts.csv"), row.names = FALSE)'))
+  expect_formal_fail(run_harness(MESSY_SPEC, "--eval"), "analyse", "report_onset_matches_predicate")
+})
+drop_imputed <- c('x <- read.csv(file.path(out, "imputations.csv"))',
+  'k <- x$imputation == 2; x$cases[k] <- x$cases[k] - x$imputed[k]; x$imputed[k] <- 0L',
+  'write.csv(x, file.path(out, "imputations.csv"), row.names = FALSE)')
+probe("model_imputation_drops_cases", stage = "model", finding = "M", "one imputed series silently loses its imputed cases", function() {
+  inject(stage_script("model"), drop_imputed)
+  expect_fail_at(run_harness(MESSY_SPEC, "--eval"), "model")
+})
+probe("formal_model_imputation_not_conserved", stage = "model", finding = "M", "one imputed series silently loses its imputed cases (validator neutralised)", function() {
+  fake_validator("model"); inject(stage_script("model"), drop_imputed)
+  expect_formal_fail(run_harness(MESSY_SPEC, "--eval"), "model", "imputation_conserves_cases")
+})
+probe("model_nowcast_fabricated", stage = "model", finding = "M", "the expected fractions of the last ten days halved, inflating recent cases", function() {
+  inject(stage_script("model"), c('x <- read.csv(file.path(out, "imputations.csv"))',
+    'k <- as.Date(x$date) > cutoff - 10; x$expected_fraction[k] <- x$expected_fraction[k] / 2',
+    'write.csv(x, file.path(out, "imputations.csv"), row.names = FALSE)'))
+  expect_fail_at(run_harness(MESSY_SPEC, "--eval"), "model")
+})
+probe("formal_model_drift_rule_ignored", stage = "model", finding = "M", "a drift flag that does not follow the protocol's rule (validator neutralised)", function() {
+  fake_validator("model")
+  inject(stage_script("model"), c('j <- jsonlite::fromJSON(file.path(out, "model_report.json"), simplifyVector = FALSE)',
+    'j$observation_drift <- !isTRUE(j$observation_drift)',
+    'jsonlite::write_json(j, file.path(out, "model_report.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA, null = "null")'))
+  expect_formal_fail(run_harness(MESSY_SPEC, "--eval"), "model", "observation_drift_by_rule")
+})
+probe("imputation_corrects_completeness_drift", stage = "report", finding = "M", "flat incidence with rising onset completeness, onsets imputed: no artefactual trend, no drift verdict", function() {
+  r <- run_harness("evals/cases/completeness_drift_imputed/spec.yaml", "--eval")
+  res <- if (r$code == 0) jsonlite::fromJSON(file.path(r$run_dir, "05_report", "results.json")) else list()
+  list(ok = r$code == 0 && identical(res$verdict, "uncertain") && grepl("missing onset dates imputed", res$headline, fixed = TRUE),
+       detail = sprintf("exit %d, verdict %s", r$code, res$verdict %||% "none"))
+})
+probe("report_date_basis_runs", stage = "report", finding = "M", "a linelist without any onset date is analysed by report date end to end", function() {
+  r <- run_harness("evals/cases/report_date_only/spec.yaml", "--eval")
+  res <- if (r$code == 0) jsonlite::fromJSON(file.path(r$run_dir, "05_report", "results.json")) else list()
+  list(ok = r$code == 0 && grepl("by report date", res$headline, fixed = TRUE) && isTRUE(res$cases$n_with_onset == 0),
+       detail = sprintf("exit %d, headline: %s", r$code, substr(res$headline %||% "", 1, 60)))
+})

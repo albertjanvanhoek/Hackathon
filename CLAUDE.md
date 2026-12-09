@@ -1,4 +1,4 @@
-# Hackathon: epi-pipeline (v0.8)
+# Hackathon: epi-pipeline (v0.9)
 
 - Work from `epi-pipeline/`. Start with `epi-pipeline/skills/epi-pipeline/SKILL.md` (orchestrator:
   Mode 1 analyse a dataset, Mode 2 improve the pipeline, Mode 3 handle dashboard notes) and follow

@@ -28,8 +28,9 @@ groups <- c(question = "Formal research question (PECO)", z3 = "Z3 from start to
             architecture = "Architecture model and ablation experiment (v0.4)",
             interface = "Interface: live run dashboard (v0.5)",
             authoring = "Authoring: proof-checked core and author-time faults (v0.6)",
-            learning = "Hypothesis and learning loop (v0.8)")
-md <- c("# Requirements (v0.8)", "",
+            learning = "Hypothesis and learning loop (v0.8)",
+            observation = "Messy observation processes: missing onsets, reporting delay, report date (v0.9)")
+md <- c("# Requirements (v0.9)", "",
         "Generated from `requirements.yaml` by `Rscript framework/check_requirements.R --render`. Do not edit by hand.", "",
         "## The request (26 Nov 2026)", "", paste(">", rq$request), "",
         if (!is.null(rq$request_semantic)) c("## The request (30 Nov 2026)", "", paste(">", rq$request_semantic), ""),
@@ -37,6 +38,7 @@ md <- c("# Requirements (v0.8)", "",
         if (!is.null(rq$request_interface)) c("## The request (1 Dec 2026)", "", paste(">", rq$request_interface), ""),
         if (!is.null(rq$request_authoring)) c("## The request (5 Dec 2026)", "", paste(">", rq$request_authoring), ""),
         if (!is.null(rq$request_learning)) c("## The request (6 Dec 2026)", "", paste(">", rq$request_learning), ""),
+        if (!is.null(rq$request_observation)) c("## The request (9 Dec 2026)", "", paste(">", rq$request_observation), ""),
         sprintf("Traceability proved with Z3 (`framework/formal/theory/requirements.smt2`): %s.",
                 if (isTRUE(res$passed)) "every part of the request is covered; every requirement is implemented and verified" else "NOT PROVED"), "")
 for (g in names(groups)) {

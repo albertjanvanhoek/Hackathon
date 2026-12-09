@@ -47,7 +47,7 @@ Recomputes from the raw snapshot, never from `cleaning_report.json`:
 - `columns_match_contract`: column names and order.
 - `raw_rows_reconciled`: raw rows (counted from the file) = clean + duplicates + rows without id, each removal in the ledger.
 - `case_ids_match_raw`: clean ids are exactly the unique normalised raw ids.
-- `onset_in_range`: all dates ISO and inside the plausible range.
+- `onset_in_range`: all dates ISO and inside the plausible range; some case has a known outcome date (an onset date, or a report date when the question counts by report date, v0.9).
 - `codes_standard`: sex, district and age within their domains.
 - `ledger_covers_changes`: every value that differs from its raw string has a ledger entry with that result.
 

@@ -56,8 +56,10 @@ PECO for the implemented question type `growth_trend`:
 - **O** — number of population cases with a known, plausible onset date per onset day.
 - **Effect measure** — log incidence-rate ratio per day (= growth rate *r*), 95% interval;
   derived: doubling/halving time, R (Wallinga–Lipsitch, generation interval from the spec).
-- **Missing outcome timing** (cases without onset date) — excluded from the counts, monitored
-  by the completeness diagnostic; drift downgrades the verdict (fixed rule, not configurable).
+- **Missing outcome timing** (cases without onset date) — by default excluded from the counts and
+  monitored by the completeness diagnostic; since v0.9 the question may instead impute them, nowcast
+  the recent days or count by report date (§12). Whatever is chosen is fixed in the protocol, and the
+  drift rule follows from it (not configurable separately).
 - **Decision rule** — fixed in `framework/formal/theory/core.smt2`; Z3 proves it is a partition.
 
 The `protocol` stage reads **only the spec**: the question and data dictionary are produced and
@@ -402,3 +404,95 @@ deciding that a run belongs to a lineage is the analyst's act. The outcome is ab
 onset, as the question is. Not yet built: hypotheses scored on data collected after they were stated
 (prediction rather than explanation), severity or Bayesian measures of support, and Bend laws for
 `hyp_outcome_of`.
+
+## 12. v0.9: messy observation processes — missing onset dates, reporting delay, report date
+
+Real linelists rarely have an onset date for every case, and the most recent days are always
+incomplete. Up to v0.8 the pipeline had one answer to both: count only cases with an onset date,
+drop the last `right_truncation_days`, and downgrade the verdict when onset completeness drifts.
+v0.9 keeps that as the default and adds three options to the outcome of the `growth_trend`
+question. They are part of the PECO question, so they are chosen **before the data**, locked at the
+`protocol` checkpoint and proved by Z3 to equal the spec.
+
+```yaml
+question:
+  outcome:
+    description: "..."
+    date_basis: onset        # onset (default) | report
+    missing_onset: impute    # exclude (default) | impute     (onset basis only)
+    recent_days: nowcast     # trim (default)    | nowcast    (onset basis only)
+model:
+  right_truncation_days: 2   # with nowcast: only these last days are left out
+  adjustment:                # optional; defaults shown
+    imputations: 20
+    max_delay_days: 28
+    donor_window_days: 7
+    min_donors: 10
+    seed: 1
+    delay_drift_days: 2
+```
+
+### 12.1 Methods (base R, `skills/epi-model/scripts/adjust_core.R`)
+
+- **Imputation of missing onset dates.** For a case reported on day *r* in district *d* without
+  an onset date, a delay is drawn from cases with both dates reported within ±`donor_window_days`
+  of *r* in district *d* (all districts when *d* has fewer than `min_donors`; the window doubles
+  when needed). Onset = *r* − delay. This assumes onset dates are **missing at random given the
+  report date and district** — not testable; `02_analyse/missingness.csv` shows whether
+  missingness depends on district, sex, age band or report week, and the model warns when it
+  depends on sex or age, which the imputation does not condition on.
+- **Nowcast of recent days.** The cumulative delay distribution *F* is estimated from cases with
+  both dates by the reverse-time (chain-ladder) estimator, which corrects for right truncation at
+  the cutoff. The expected count on onset day *t* is λ(*t*)·*F*(cutoff − *t*), so log *F* enters the
+  log-linear growth model as an offset: recent days contribute with the weight they deserve
+  instead of being dropped or biasing *r* downward.
+- **Uncertainty.** M = `imputations` series are built, each from an approximate Bayesian bootstrap
+  of the donor cases (so the uncertainty of the delay distribution is carried too). The growth
+  rate is fitted to each and pooled with Rubin's rules, with Barnard–Rubin degrees of freedom.
+  Without imputation and nowcast M = 1 and the result is the v0.8 fit exactly.
+- **Report-date fallback.** With `date_basis: report` the outcome is counted by report date;
+  onset dates are not used. Growth by report date equals growth by onset only if the delay is
+  stable, which the delay diagnostic checks on the cases that do have both dates.
+
+### 12.2 Which drift matters: one rule
+
+A diagnostic of the observation process downgrades the verdict only if the chosen method does not
+correct for it. `observation_drift_of` in `core.smt2` is the single definition:
+
+| outcome handling | onset completeness drift | delay drift |
+|---|---|---|
+| onset, exclude (default) | counts | — (v0.8 rule exactly) |
+| onset, exclude, nowcast | counts | counts |
+| onset, impute (trim or nowcast) | corrected by imputation | counts |
+| report date | not used | counts |
+
+The delay diagnostic is a log-linear quasi-Poisson trend of the delay on onset day, over cases
+with onset at least `max_delay_days` before the cutoff (fully observed delays); drift if p < 0.05
+and the mean changes by at least `delay_drift_days`. Like the completeness diagnostic it raises a
+false alarm in about 2–5% of stable data, but it has **little power**: when the mean delay grew from
+4 to 10 days in the calibration it fired in only 20% of runs, while every method was biased
+(`evals/calibration_adjusted.md`). A stable delay is therefore an assumption the diagnostic can
+contradict, not one it can confirm.
+
+### 12.3 Verification
+
+| layer | what is added |
+|---|---|
+| spec preflight | `check_outcome_handling` (lib.R); Z3 `outcome_handling_consistent` |
+| protocol | validator `outcome_handling_matches_spec` (claim subject, number of series, drift sources, outcome variable); Z3 `outcome_handling_matches_spec`, `drift_rule_covers_uncorrected_bias` |
+| analyse | `report_onset_counts.csv`, `missingness.csv`; validator recomputes both (the test without glm); Z3 `report_onset_matches_predicate`, `missingness_counts_match_predicate`; the outcome series follows `date_basis` (`pop_outcome_on`) |
+| model | `imputations.csv` (every series), `delay_distribution.csv`; the validator refits every series and pools independently, checks conservation and onset ≤ report, recomputes *F* and both drift diagnostics; Z3 `adjustment_as_protocol`, `imputation_conserves_cases`, `nowcast_fraction_valid`, `observation_drift_by_rule` |
+| report | verdict from the drift rule; every claim names the protocol's subject (e.g. "recorded cases by onset date (missing onset dates imputed, recent days corrected for reporting delay)"); the unadjusted estimate is shown for comparison |
+| evaluation | cases `missing_onset_nowcast`, `completeness_drift_imputed`, `report_date_only`; `evals/calibration_adjusted.R` |
+
+Z3 works on the series grouped by day and by imputation: tables of a few thousand rows under a
+quantifier are beyond what Z3 decides in seconds, so the per-row identities are the validator's.
+
+### 12.4 Limits
+
+Imputation cannot repair onset dates that are missing *because of* their value (MNAR), nor a
+population whose ascertainment changes; the nowcast assumes a delay distribution that is stable
+over the period (checked) and delays rarely longer than `max_delay_days` (warned). Time-varying
+delays, a joint model of delay and growth (EpiNow2-style), and imputation conditioned on age and
+sex are the next steps.
+

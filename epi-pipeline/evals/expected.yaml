@@ -9,3 +9,11 @@ cases:
   declining:          [*cleaning, growth_rate_in_ci, growth_rate_close, R_in_ci, no_false_drift, verdict_matches_truth]
   # growth among onset-dated cases is not identifiable here; only the verdict and the diagnostic are scored
   completeness_drift: [*cleaning, drift_flagged, verdict_matches_truth]
+  # v0.9: the outcome handling of the protocol answers messy observation processes
+  # ~75% missing onset dates (depending on district) and a long reporting delay: impute and nowcast
+  missing_onset_nowcast: [*cleaning, growth_rate_in_ci, growth_rate_close, R_in_ci, no_false_drift, verdict_matches_truth]
+  # the completeness_drift data analysed with imputation: the artefact is gone (true r = 0, verdict uncertain)
+  completeness_drift_imputed: [*cleaning, growth_rate_in_ci, growth_rate_close, no_false_drift, verdict_matches_truth]
+  # no onset dates at all: counted by report date (onset accuracy is not scored: there is nothing to score)
+  report_date_only: [pipeline_completes, case_count_exact, bad_onsets_removed, sex_correct, age_correct, district_correct,
+                     growth_rate_in_ci, growth_rate_close, R_in_ci, no_false_drift, verdict_matches_truth]

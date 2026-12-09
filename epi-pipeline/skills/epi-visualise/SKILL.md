@@ -9,7 +9,9 @@ stage: visualise
 **Run:** `Rscript skills/epi-visualise/scripts/run.R <spec.yaml> <run_dir>` (normally called by the harness)
 
 ## Purpose
-Show the time course and the model fit in two standard figures.
+Show the time course and the model fit in two standard figures. (v0.9) Axis titles name the
+outcome date (onset or report); when the protocol imputes or nowcasts, the growth figure also shows
+the adjusted daily counts that the fit describes.
 
 ## Claims this output supports
 The epicurve shows the PECO outcome: population cases **with a known onset date** per ISO week; weeks affected by

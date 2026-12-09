@@ -15,7 +15,8 @@ INTERVIEW_SCHEMA <- paste0(
   '"reply":{"type":"string"},"stage":{"type":"string","enum":["interviewing","readback"]},"readback":{"type":"string"},',
   '"open_points":{"type":"array","items":{"type":"string"}},',
   '"card":{"type":"object","additionalProperties":false,"required":["title","disease","purpose","question_text","population_description",',
-  '"districts","sex","age_range","exposure_description","comparator_description","outcome_description","confidence_level",',
+  '"districts","sex","age_range","exposure_description","comparator_description","outcome_description",',
+  '"date_basis","missing_onset","recent_days","confidence_level",',
   '"cutoff_date","fit_window_start","fit_window_end","hypothesis"],"properties":{',
   '"title":{"type":"string"},"disease":{"type":"string"},"purpose":{"type":"string"},"question_text":{"type":"string"},',
   '"population_description":{"type":"string"},',
@@ -23,6 +24,9 @@ INTERVIEW_SCHEMA <- paste0(
   '"sex":{"type":"array","items":{"type":"string"},"description":"[\\"all\\"], a list of m, f, unknown, or [] if not agreed"},',
   '"age_range":{"type":"string","description":"all, min-max in years, or empty if not agreed"},',
   '"exposure_description":{"type":"string"},"comparator_description":{"type":"string"},"outcome_description":{"type":"string"},',
+  '"date_basis":{"type":"string","enum":["onset","report"],"description":"count cases by onset date (default) or by report date"},',
+  '"missing_onset":{"type":"string","enum":["exclude","impute"],"description":"cases without onset date: left out (default) or onset imputed from the report date"},',
+  '"recent_days":{"type":"string","enum":["trim","nowcast"],"description":"most recent days: left out (default) or corrected for reporting delay"},',
   '"confidence_level":{"type":"number"},"cutoff_date":{"type":"string","description":"YYYY-MM-DD or empty"},',
   '"fit_window_start":{"type":"string","description":"YYYY-MM-DD, or empty for auto"},"fit_window_end":{"type":"string"},',
   '"hypothesis":{"type":"object","additionalProperties":false,"required":["asked","present","id","version","statement","rationale","region_kind","region_values"],"properties":{',
@@ -39,7 +43,7 @@ FIXED <- list(exposure = "Symptom onset on day t+1 within the fit window.",
 
 empty_card <- function() list(title = "", disease = "", purpose = "", question_text = "", population_description = "",
   districts = list(), sex = list(), age_range = "", exposure_description = FIXED$exposure, comparator_description = FIXED$comparator,
-  outcome_description = FIXED$outcome, confidence_level = 0.95, cutoff_date = "", fit_window_start = "", fit_window_end = "",
+  outcome_description = FIXED$outcome, date_basis = "onset", missing_onset = "exclude", recent_days = "trim", confidence_level = 0.95, cutoff_date = "", fit_window_start = "", fit_window_end = "",
   hypothesis = list(asked = FALSE, present = FALSE, id = "H1", version = 1L, statement = "", rationale = "", region_kind = "", region_values = list()))
 
 # fill a card field by field (modifyList would drop unnamed lists such as districts or region values)
@@ -60,6 +64,7 @@ card_from_spec <- function(s) {
   c0$sex <- if (filled(pop$description)) lst(pop$sex) else list()
   c0$age_range <- if (!filled(pop$description) || is.null(pop$age_years)) "" else if (identical(pop$age_years, "all")) "all" else paste(unlist(pop$age_years), collapse = "-")
   c0$confidence_level <- q$confidence_level %||% 0.95
+  for (k in c("date_basis", "missing_onset", "recent_days")) if (filled(q$outcome[[k]])) c0[[k]] <- q$outcome[[k]]
   c0$cutoff_date <- pick(s$data$cutoff_date)
   if (length(fw) == 2) { c0$fit_window_start <- as.character(fw[[1]]); c0$fit_window_end <- as.character(fw[[2]]) }
   if (!is.null(h)) c0$hypothesis <- list(asked = TRUE, present = TRUE, id = h$id %||% "H1", version = as.integer(h$version %||% 1L),
@@ -77,7 +82,11 @@ card_question <- function(card) {
                          sex = all_or(card$sex), age_years = age_val),
        exposure = list(description = card$exposure_description %||% FIXED$exposure),
        comparator = list(description = card$comparator_description %||% FIXED$comparator),
-       outcome = list(description = card$outcome_description %||% FIXED$outcome),
+       outcome = c(list(description = card$outcome_description %||% FIXED$outcome),
+                   # v0.9: written only when they differ from the defaults, so existing specs stay as they were
+                   if (!identical(card$date_basis %||% "onset", "onset")) list(date_basis = card$date_basis),
+                   if (!identical(card$missing_onset %||% "exclude", "exclude")) list(missing_onset = card$missing_onset),
+                   if (!identical(card$recent_days %||% "trim", "trim")) list(recent_days = card$recent_days)),
        effect_measure = "log_incidence_rate_ratio_per_day", confidence_level = card$confidence_level %||% 0.95)
 }
 card_hypothesis <- function(card) {

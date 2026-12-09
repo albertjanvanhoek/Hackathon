@@ -1,0 +1,103 @@
+analysis:
+  id: report_date_only
+  question: Is the outbreak growing, and how fast?
+  disease: Simulated respiratory pathogen
+  analyst: to be filled in
+question:
+  type: growth_trend
+  text: Among recorded cases of the simulated respiratory pathogen in the five districts,
+    notified by the data cutoff, by what factor did the daily number of recorded cases
+    with a known onset date change from one onset day to the next within the fit window,
+    and is that change distinguishable from no change?
+  population:
+    description: Unique recorded cases (deduplicated by case id) in the surveillance
+      linelist, notified by the data cutoff, all districts, all sexes, all ages.
+    districts: all
+    sex: all
+    age_years: all
+  exposure:
+    description: Symptom onset on day t+1 within the fit window.
+  comparator:
+    description: Symptom onset on day t (one day earlier) within the fit window.
+  outcome:
+    description: Number of population cases with a known, plausible symptom onset
+      date per onset day.
+    date_basis: report
+  effect_measure: log_incidence_rate_ratio_per_day
+  confidence_level: 0.95
+fair:
+  title: Evaluation case report_date_only
+  description: 'Worked example of the epi-pipeline on a simulated linelist: cleaning,
+    incidence, growth rate, figures and a report, with a formal research question
+    and Z3 proof obligations.'
+  license: https://spdx.org/licenses/CC-BY-4.0
+  creators:
+  - name: to be filled in
+  keywords:
+  - outbreak analysis
+  - growth rate
+  - reproduction number
+  - linelist
+  - simulated data
+  row_level_data: include
+data:
+  raw_path: evals/cases/report_date_only/raw.csv
+  cutoff_date: '2026-02-23'
+  date_formats:
+  - '%Y-%m-%d'
+  - '%d/%m/%Y'
+  - '%Y%m%d'
+  columns:
+    case_id: id
+    date_onset: onset
+    date_report: reported
+    sex: sex
+    age_years: age
+    district: district
+reference:
+  districts:
+  - North
+  - South
+  - East
+  - West
+  - Central
+  district_max_edit_distance: 1
+  sex_codes:
+    m:
+    - m
+    - male
+    - man
+    - '1'
+    f:
+    - f
+    - female
+    - woman
+    - '2'
+    unknown:
+    - u
+    - unknown
+    - unk
+    - ''
+    - '9'
+  plausible_onset_min: '2025-01-01'
+  age_max: 120
+  age_bands:
+  - 0
+  - 5
+  - 15
+  - 25
+  - 45
+  - 65
+  - 120
+model:
+  method: loglinear_quasipoisson
+  right_truncation_days: 1
+  fit_window: auto
+  generation_interval:
+    mean: 5.0
+    sd: 2.0
+  completeness_drift_threshold: 0.1
+checkpoints:
+- protocol
+- clean
+- model

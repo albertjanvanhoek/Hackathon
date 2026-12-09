@@ -8,11 +8,12 @@
 # v0.3: optional 'semantic': ids of checks of the semantic layer (framework/semantic/: OWL 2 RL
 # closure with ontology/epi.ttl, then the SHACL shapes in shapes/<stage>.ttl) that must pass after
 # Z3. 'graph_consistent' (the OWL consistency guard) comes first; the other ids are node shapes.
-version: "0.3"
+version: "0.4"
 
 formal_spec: [facts_consistent, onset_window_ordered, truncation_shorter_than_observation,
               age_bands_cover_range, generation_interval_positive, drift_threshold_in_unit_interval,
-              fit_window_valid, population_within_reference, population_nonvacuous, checkpoints_are_stages]
+              fit_window_valid, population_within_reference, population_nonvacuous, checkpoints_are_stages,
+              outcome_handling_consistent]
 # 'formal_learning' is checked before a run starts too: the spec's hypothesis against the knowledge ledger (v0.8).
 formal_learning: [facts_consistent, ledger_chain_intact, version_in_sequence, revision_cites_all_evidence,
                   revision_accounts_for_evidence, revision_changes_claim, revision_stays_falsifiable]
@@ -29,14 +30,15 @@ stages:
       data_dictionary.json: null
     required_checks: [question_matches_spec, peco_complete, dictionary_matches_contract,
                       peco_variables_in_dictionary, dictionary_csv_matches_json, protocol_renders_question,
-                      hypothesis_matches_spec]
+                      hypothesis_matches_spec, outcome_handling_matches_spec]
     formal: [facts_consistent, verdict_rule_partition, verdict_licenses_one_primary_claim,
              outbreak_claim_requires_untestable_assumption, outbreak_claim_not_entailed_by_data,
              duration_positive_ordered, R_same_side_of_one, population_matches_spec,
              exposure_comparator_contrast, time_frame_within_observation, dictionary_matches_contract,
              peco_variables_in_dictionary, dictionary_domains_match_spec,
              hypothesis_supported_sound, hypothesis_contradicted_sound, hypothesis_inconclusive_sound,
-             hypothesis_well_formed, hypothesis_falsifiable]
+             hypothesis_well_formed, hypothesis_falsifiable, outcome_handling_matches_spec,
+             drift_rule_covers_uncorrected_bias]
     semantic: [graph_consistent, question_peco_complete, peco_element_defined, peco_bound_to_dictionary,
                effect_measure_specified, variable_defined, categorical_has_code_list, table_has_variables, hypothesis_stated]
 
@@ -62,30 +64,38 @@ stages:
       incidence_daily.csv: [date, cases]
       incidence_weekly.csv: [week_start, iso_week, cases]
       completeness_weekly.csv: [report_week_start, iso_week, n_cases, n_with_onset, prop_with_onset]
+      report_onset_counts.csv: [date_report, date_onset, district, cases]
+      missingness.csv: [variable, level, n_cases, n_with_onset, prop_with_onset, p_value]
       summary.json: null
     required_checks: [population_recomputed, daily_recomputed, weekly_recomputed, strata_recomputed,
-                      completeness_recomputed, ends_at_cutoff]
+                      completeness_recomputed, ends_at_cutoff, report_onset_recomputed, missingness_recomputed]
     formal: [facts_consistent, population_count_matches_predicate, daily_outcome_matches_predicate,
-             daily_series_contiguous_to_cutoff, weekly_is_sum_of_daily, completeness_matches_predicate]
+             daily_series_contiguous_to_cutoff, weekly_is_sum_of_daily, completeness_matches_predicate,
+             report_onset_matches_predicate, missingness_counts_match_predicate]
 
   - name: model
     skill: skills/epi-model
     dir: 03_model
-    reads: [02_analyse/incidence_daily.csv, 02_analyse/completeness_weekly.csv]
+    reads: [02_analyse/incidence_daily.csv, 02_analyse/completeness_weekly.csv, 02_analyse/report_onset_counts.csv,
+            02_analyse/missingness.csv, 00_protocol/question.json]
     outputs:
       estimates.csv: [parameter, estimate, lower, upper, unit, method]
-      model_fit.csv: [date, observed, fitted, lower, upper, in_window]
+      model_fit.csv: [date, observed, adjusted, fitted, lower, upper, in_window]
+      imputations.csv: [imputation, date, cases, imputed, expected_fraction]
+      delay_distribution.csv: [delay, cdf]
       model_report.json: null
     required_checks: [parameters_unique, growth_rate_refit, R_recomputed,
-                      duration_recomputed, fit_matches_incidence, window_excludes_truncation]
+                      duration_recomputed, fit_matches_incidence, window_excludes_truncation,
+                      imputation_consistent, nowcast_fraction_recomputed, observation_drift_recomputed]
     formal: [facts_consistent, estimate_table_well_formed, intervals_ordered, duration_matches_sign,
              duration_consistent_with_r, duration_positive_ordered, R_side_of_one,
-             window_within_observation, window_as_specified]
+             window_within_observation, window_as_specified, adjustment_as_protocol,
+             imputation_conserves_cases, nowcast_fraction_valid, observation_drift_by_rule]
 
   - name: visualise
     skill: skills/epi-visualise
     dir: 04_visualise
-    reads: [02_analyse/incidence_weekly.csv, 03_model/model_fit.csv, 03_model/estimates.csv]
+    reads: [02_analyse/incidence_weekly.csv, 03_model/model_fit.csv, 03_model/estimates.csv, 00_protocol/question.json]
     outputs:
       epicurve.png: null
       epicurve_data.csv: [week_start, iso_week, cases, status]
@@ -158,6 +168,9 @@ spec_schema:
   question.exposure.description:        {type: string}
   question.comparator.description:      {type: string}
   question.outcome.description:         {type: string}
+  # optional (v0.9), checked in framework/lib.R check_spec: question.outcome.date_basis (onset | report),
+  # question.outcome.missing_onset (exclude | impute), question.outcome.recent_days (trim | nowcast),
+  # model.adjustment.{imputations, max_delay_days, donor_window_days, min_donors, seed, delay_drift_days}
   question.effect_measure:              {type: enum, values: [log_incidence_rate_ratio_per_day]}
   question.confidence_level:            {type: enum, values: [0.95]}
   fair.title:                           {type: string}

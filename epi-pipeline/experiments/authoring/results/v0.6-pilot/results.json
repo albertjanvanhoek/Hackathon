@@ -1,0 +1,71 @@
+{
+  "label": "v0.6-pilot",
+  "created": "2026-12-05T13:42:53+0100",
+  "minutes": 5.3,
+  "cases": ["clean_growth", "messy_growth", "declining", "completeness_drift", "overdispersed_slow"],
+  "mutations": {
+    "lower_bound_inclusive": {
+      "id": "lower_bound_inclusive",
+      "description": "growing when the lower bound of r is >= 0 instead of > 0",
+      "law_effect": "breaks_law",
+      "law": "growing_iff_lower_positive",
+      "counterexample": "lo = 0, hi > 0, no drift -> growing, but the interval includes 0"
+    },
+    "upper_bound_inclusive": {
+      "id": "upper_bound_inclusive",
+      "description": "declining when the upper bound of r is <= 0 instead of < 0",
+      "law_effect": "breaks_law",
+      "law": "declining_iff_upper_negative",
+      "counterexample": "lo < 0, hi = 0, no drift -> declining, but the interval includes 0"
+    },
+    "drift_ignored": {
+      "id": "drift_ignored",
+      "description": "the completeness drift no longer overrides the interval",
+      "law_effect": "breaks_law",
+      "law": "drift_overrides",
+      "counterexample": "drift, lo > 0 -> growing instead of uncertain_observation"
+    },
+    "week_starts_sunday": {
+      "id": "week_starts_sunday",
+      "description": "weeks start on Sunday instead of Monday (ISO)",
+      "law_effect": "breaks_law",
+      "law": "first_week_ends_on_sunday",
+      "counterexample": "a series starting on Monday has 6 days in its first week instead of 7"
+    },
+    "age_upper_exclusive": {
+      "id": "age_upper_exclusive",
+      "description": "the upper age bound of the population becomes exclusive",
+      "law_effect": "breaks_law",
+      "law": "range_bounds_inclusive",
+      "counterexample": "age range [0, 4], a case aged 4 -> outside the population"
+    },
+    "outbreak_claim_unlicensed": {
+      "id": "outbreak_claim_unlicensed",
+      "description": "a growing verdict is reported as growth of the outbreak, without the ascertainment assumption",
+      "law_effect": "breaks_law",
+      "law": "outbreak_up_needs_ascertainment",
+      "counterexample": "growing, ascertainment not assumed -> outbreak-level claim licensed"
+    },
+    "branch_order_swapped": {
+      "id": "branch_order_swapped",
+      "description": "the declining test is made before the growing test",
+      "law_effect": "equivalent",
+      "law": "none on valid intervals (lo <= hi); the laws also quantify over invalid intervals (lo > 0 > hi)",
+      "counterexample": "none for valid intervals"
+    },
+    "conjunction_commuted": {
+      "id": "conjunction_commuted",
+      "description": "a refactor that swaps the operands of a conjunction or comparison",
+      "law_effect": "equivalent",
+      "law": "none",
+      "counterexample": "none"
+    }
+  },
+  "environment": {
+    "r": "R version 4.3.3 (2024-02-29)",
+    "bend": "bendlang/bend checkout 7ac3ae5 run with bun 1.4.4",
+    "z3": "Z3 version 5.5.0 - 64 bit",
+    "cores": 2,
+    "git": "8141c069f2eb904aa93bd1b10bfed39b970e62d2"
+  }
+}

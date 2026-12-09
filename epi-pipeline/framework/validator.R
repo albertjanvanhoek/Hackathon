@@ -8,6 +8,7 @@
 # counts or claims that the stage reports about itself.
 
 suppressPackageStartupMessages({ library(yaml); library(jsonlite) })
+`%||%` <- function(a, b) if (is.null(a)) b else a
 
 validator <- function(stage, dir_name = NULL) {
   args <- commandArgs(trailingOnly = TRUE)

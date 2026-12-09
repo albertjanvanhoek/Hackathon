@@ -98,6 +98,7 @@ simulate_case <- function(name, seed, r, lambda0, days, nb_size = Inf, err, star
   s$analysis$id <- name
   s$data$raw_path <- file.path(dir, "raw.csv")
   s$data$cutoff_date <- format(cutoff)
+  s$fair$title <- paste("Evaluation case", name)       # question and fair blocks come from the template
   write_yaml(s, file.path(dir, "spec.yaml"))
   invisible(file.path(dir, "raw.csv"))
 }

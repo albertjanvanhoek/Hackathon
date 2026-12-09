@@ -1,0 +1,285 @@
+{
+  "label": "v0.4-full-first",
+  "design": "full",
+  "reps": 1,
+  "created": "2026-11-30T13:50:55+0100",
+  "minutes": 18.1,
+  "note": "results.json written after the run from the same definitions: the runner script was edited while it ran, which broke its final step (results.csv was already complete).",
+  "configurations": [
+    {
+      "name": "all_on",
+      "disabled": []
+    },
+    {
+      "name": "no_contract_check",
+      "disabled": "contract_check"
+    },
+    {
+      "name": "no_validator",
+      "disabled": "validator"
+    },
+    {
+      "name": "no_z3",
+      "disabled": "z3"
+    },
+    {
+      "name": "no_semantic",
+      "disabled": "semantic"
+    },
+    {
+      "name": "no_integrity",
+      "disabled": "integrity"
+    },
+    {
+      "name": "all_off",
+      "disabled": ["contract_check", "integrity", "semantic", "validator", "z3"]
+    },
+    {
+      "name": "only_contract_check",
+      "disabled": ["integrity", "semantic", "validator", "z3"]
+    },
+    {
+      "name": "only_validator",
+      "disabled": ["contract_check", "integrity", "semantic", "z3"]
+    },
+    {
+      "name": "only_z3",
+      "disabled": ["contract_check", "integrity", "semantic", "validator"]
+    },
+    {
+      "name": "only_semantic",
+      "disabled": ["contract_check", "integrity", "validator", "z3"]
+    },
+    {
+      "name": "only_integrity",
+      "disabled": ["contract_check", "semantic", "validator", "z3"]
+    }
+  ],
+  "faults": [
+    {
+      "id": "contract_column_renamed",
+      "class": "structure",
+      "stage": "analyse",
+      "origin": "probe:contract_column_violation",
+      "description": "an output column of incidence_daily.csv renamed",
+      "touches_conclusion": false
+    },
+    {
+      "id": "figures_garbage",
+      "class": "structure",
+      "stage": "visualise",
+      "origin": "probe:visualise_garbage_png",
+      "description": "figures replaced by text",
+      "touches_conclusion": false
+    },
+    {
+      "id": "case_dropped",
+      "class": "data",
+      "stage": "clean",
+      "origin": "probe:clean_drop_case",
+      "description": "a case deleted, with the self-reported counts adjusted to match",
+      "touches_conclusion": true
+    },
+    {
+      "id": "ledger_incomplete",
+      "class": "data",
+      "stage": "clean",
+      "origin": "probe:clean_silent_normalisation",
+      "description": "transformations silently missing from the cleaning ledger",
+      "touches_conclusion": false
+    },
+    {
+      "id": "value_outside_domain",
+      "class": "data",
+      "stage": "clean",
+      "origin": "probe:formal_clean_domain_violation",
+      "description": "a district outside its domain in clean.csv",
+      "touches_conclusion": false
+    },
+    {
+      "id": "daily_reversed",
+      "class": "computation",
+      "stage": "analyse",
+      "origin": "probe:analyse_reverse_daily",
+      "description": "daily counts reversed, total unchanged",
+      "touches_conclusion": true
+    },
+    {
+      "id": "weekly_reversed",
+      "class": "computation",
+      "stage": "analyse",
+      "origin": "probe:analyse_reverse_weekly",
+      "description": "weekly counts reversed, labels kept",
+      "touches_conclusion": false
+    },
+    {
+      "id": "population_ignored",
+      "class": "computation",
+      "stage": "analyse",
+      "origin": "probe:formal_analyse_population_predicate",
+      "description": "the analysis ignores the PECO population restriction (spec restricts to two districts)",
+      "touches_conclusion": true
+    },
+    {
+      "id": "R_fabricated",
+      "class": "computation",
+      "stage": "model",
+      "origin": "probe:model_fabricated_R",
+      "description": "invented R and negative doubling time",
+      "touches_conclusion": true
+    },
+    {
+      "id": "fit_window_shifted",
+      "class": "computation",
+      "stage": "model",
+      "origin": "probe:formal_model_window_shifted",
+      "description": "the reported fit window differs from the specified one",
+      "touches_conclusion": true
+    },
+    {
+      "id": "incomplete_week_hidden",
+      "class": "computation",
+      "stage": "visualise",
+      "origin": "probe:formal_visualise_incomplete_week",
+      "description": "a truncated week relabelled complete in the epicurve data",
+      "touches_conclusion": false
+    },
+    {
+      "id": "headline_flipped",
+      "class": "claim",
+      "stage": "report",
+      "origin": "probe:report_false_headline",
+      "description": "headline flipped to the opposite direction",
+      "touches_conclusion": true
+    },
+    {
+      "id": "R_invented_in_text",
+      "class": "claim",
+      "stage": "report",
+      "origin": "probe:report_extra_R",
+      "description": "an invented R value added to the report text",
+      "touches_conclusion": true
+    },
+    {
+      "id": "outbreak_claim",
+      "class": "claim",
+      "stage": "report",
+      "origin": "probe:formal_report_outbreak_claim",
+      "description": "an outbreak-level claim added, which the data cannot license",
+      "touches_conclusion": true
+    },
+    {
+      "id": "population_widened",
+      "class": "question",
+      "stage": "protocol",
+      "origin": "probe:protocol_population_mismatch",
+      "description": "question.json widened to all districts while the spec restricts them",
+      "touches_conclusion": true
+    },
+    {
+      "id": "dictionary_column_missing",
+      "class": "question",
+      "stage": "protocol",
+      "origin": "probe:protocol_dictionary_missing_column",
+      "description": "a contract column missing from the data dictionary",
+      "touches_conclusion": false
+    },
+    {
+      "id": "outcome_unbound",
+      "class": "question",
+      "stage": "protocol",
+      "origin": "probe:semantic_protocol_outcome_unbound",
+      "description": "the outcome is bound to no variable in question.json",
+      "touches_conclusion": false
+    },
+    {
+      "id": "variable_without_role",
+      "class": "question",
+      "stage": "protocol",
+      "origin": "probe:semantic_protocol_variable_without_role",
+      "description": "a dictionary variable without a role",
+      "touches_conclusion": false
+    },
+    {
+      "id": "crate_file_tampered",
+      "class": "metadata",
+      "stage": "package",
+      "origin": "probe:package_tampered_file",
+      "description": "a crate file changed after its checksum was recorded",
+      "touches_conclusion": true
+    },
+    {
+      "id": "crate_file_undescribed",
+      "class": "metadata",
+      "stage": "package",
+      "origin": "probe:package_undescribed_file",
+      "description": "an extra file in the crate without a data entity",
+      "touches_conclusion": false
+    },
+    {
+      "id": "column_undefined",
+      "class": "metadata",
+      "stage": "package",
+      "origin": "probe:semantic_package_undefined_column",
+      "description": "a published table measures a column the dictionary does not define",
+      "touches_conclusion": false
+    },
+    {
+      "id": "licence_not_iri",
+      "class": "metadata",
+      "stage": "package",
+      "origin": "new",
+      "description": "the root dataset's licence given as free text instead of an IRI",
+      "touches_conclusion": false
+    },
+    {
+      "id": "lineage_broken",
+      "class": "provenance",
+      "stage": "package",
+      "origin": "probe:semantic_package_lineage_broken",
+      "description": "the provenance no longer links the results to the spec",
+      "touches_conclusion": false
+    },
+    {
+      "id": "validation_dropped",
+      "class": "provenance",
+      "stage": "package",
+      "origin": "probe:semantic_package_validation_missing",
+      "description": "a stage's validation dropped from the provenance (only meaningful when validators ran)",
+      "touches_conclusion": false
+    },
+    {
+      "id": "action_two_kinds",
+      "class": "provenance",
+      "stage": "package",
+      "origin": "probe:semantic_package_action_two_kinds",
+      "description": "a Z3 verification action also typed as a stage run (only meaningful when Z3 ran)",
+      "touches_conclusion": false
+    },
+    {
+      "id": "raw_changed",
+      "class": "tampering",
+      "stage": "clean",
+      "origin": "probe:raw_changed_during_stage",
+      "description": "a stage modifies the read-only raw snapshot",
+      "touches_conclusion": true
+    },
+    {
+      "id": "earlier_output_changed",
+      "class": "tampering",
+      "stage": "report",
+      "origin": "new",
+      "description": "the report stage edits an already validated output of 'analyse'",
+      "touches_conclusion": true
+    }
+  ],
+  "base_spec": "evals/cases/clean_growth/spec.yaml",
+  "toggles": ["contract_check", "validator", "z3", "semantic", "integrity"],
+  "environment": {
+    "r": "R version 4.3.3 (2024-02-29)",
+    "z3": "Z3 version 4.8.12 - 64 bit",
+    "python": "Python 3.13.18",
+    "cores": 2,
+    "git": "9caee4bbeedab75bd4cc017506a201b8ee88a89f"
+  }
+}

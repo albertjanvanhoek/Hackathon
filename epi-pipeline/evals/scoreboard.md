@@ -1,6 +1,6 @@
 # Scoreboard
 
-Run 2026-11-24 16:54 · framework v0.1 · **54 / 57 criteria passed** · baseline: none accepted yet
+Run 2026-11-26 11:26 · v0.2 formal PECO + RO-Crate · **54 / 57 criteria passed** · baseline: none accepted yet
 
 | criterion | clean_growth | messy_growth | overdispersed_slow | declining | completeness_drift |
 |---| --- | --- | --- | --- | --- |

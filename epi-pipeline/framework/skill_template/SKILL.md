@@ -27,8 +27,14 @@ See `contracts.yaml` → `<stage>`. <Only add what the contract cannot express.>
 Recomputes from <upstream files>. Required checks:
 - `<check_id>`: <what is recomputed and compared>
 
+## Formal obligations
+`framework/formal/theory/<stage>.smt2`, discharged by Z3 after the validator:
+- `facts_consistent`: vacuity guard.
+- `<obligation_id>`: <what is proved, from which facts>
+
 ## Failure probes
 - `<probe_id>`: <how the probe breaks the stage>
+- `formal_<stage>_<what>`: <the validator is neutralised; Z3 alone must reject the error>
 
 ## Decisions
 - Agent may: <…>

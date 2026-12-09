@@ -4,9 +4,50 @@
 
 analysis:
   id: example_outbreak
-  question: "Is the outbreak growing, and how fast?"
+  question: "Is the outbreak growing, and how fast?"   # short title; the formal question is below
   disease: "Simulated respiratory pathogen"
   analyst: "to be filled in"
+
+# The formal research question (PECO). The protocol stage turns it into operational
+# definitions (00_protocol/question.json) and Z3 predicates, and a human approves it at the
+# 'protocol' checkpoint before any data is cleaned. Only question type growth_trend is implemented.
+question:
+  type: growth_trend
+  text: >-
+    Among recorded cases of the simulated respiratory pathogen in the five districts, notified
+    by the data cutoff, by what factor did the daily number of recorded cases with a known
+    onset date change from one onset day to the next within the fit window, and is that
+    change distinguishable from no change?
+  population:
+    description: >-
+      Unique recorded cases (deduplicated by case id) in the surveillance linelist, notified
+      by the data cutoff, all districts, all sexes, all ages.
+    districts: all        # 'all' or a list from reference.districts (and/or 'unknown')
+    sex: all              # 'all' or a list of sex codes from reference.sex_codes (m, f, unknown)
+    age_years: all        # 'all' or [min, max] in years, inclusive; unknown ages are then excluded
+  exposure:
+    description: "Symptom onset on day t+1 within the fit window."
+  comparator:
+    description: "Symptom onset on day t (one day earlier) within the fit window."
+  outcome:
+    description: "Number of population cases with a known, plausible symptom onset date per onset day."
+  effect_measure: log_incidence_rate_ratio_per_day   # = growth rate r; exp(r) is the daily rate ratio
+  confidence_level: 0.95
+
+# FAIR packaging of the run (06_package/crate, an RO-Crate 1.2).
+fair:
+  title: "Growth of recorded cases in a simulated respiratory outbreak (worked example)"
+  description: >-
+    Worked example of the epi-pipeline on a simulated linelist: cleaning, incidence, growth
+    rate, figures and a report, with a formal research question and Z3 proof obligations.
+  license: "https://spdx.org/licenses/CC-BY-4.0"        # licence of the crate's content
+  creators:
+    - name: "to be filled in"
+      # orcid: "https://orcid.org/0000-0000-0000-0000"
+      # affiliation: "..."
+  keywords: [outbreak analysis, growth rate, reproduction number, linelist, simulated data]
+  row_level_data: include   # include | reference_only (row-level files described by checksum, not shipped)
+  # identifier: "https://doi.org/..."   # optional persistent identifier of the crate
 
 data:
   raw_path: data/raw/example_linelist.csv
@@ -42,4 +83,18 @@ model:
 
 # Stages after which the run pauses for human review.
 # A human approves with framework/approve.R; then: Rscript run_pipeline.R --resume <run_dir>
-checkpoints: [clean, model]
+# 'protocol' locks the formal question and data dictionary before any data is cleaned.
+checkpoints: [protocol, clean, model]
+
+# Optional (v0.8): a hypothesis stated BEFORE the data is seen. Uncomment and fill it in yourself;
+# none is set here because the example data are already known, so any value would be post hoc.
+# The report states whether the observed interval supports, contradicts or is inconclusive about
+# it; a completed run appends the outcome to knowledge/ledger.jsonl. A revision is version 2 with
+# `revises: H1@1` and `accounts_for:` listing every earlier run of H1 (see docs/ARCHITECTURE.md §11).
+# hypothesis:
+#   id: H1
+#   version: 1
+#   statement: "Recorded cases double at least every 14 days."
+#   rationale: "Why you expect this, from sources other than these data."
+#   parameter: growth_rate
+#   region: {at_least: 0.0495}      # or at_most: x, between: [a, b], outside: [a, b]; r per day in [-1, 1]

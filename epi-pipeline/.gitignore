@@ -3,3 +3,11 @@ evals/runs/
 evals/scoreboard_history.csv
 .Rhistory
 .RData
+__pycache__/
+# real linelists never go to git; only the synthetic example is tracked
+data/raw/*
+!data/raw/example_linelist.csv
+# review dashboard: job logs and review notes (notes can quote real data)
+dashboard/.jobs/
+feedback/
+specs/dialogues/

@@ -1,6 +1,6 @@
 ---
 name: epi-report
-description: Assemble a run into a structured results file and render a short report (key finding scoped to its estimand, estimates, figures, caveats, cleaning summary, provenance and approvals) as Markdown and HTML. Stage 5 of epi-pipeline.
+description: Assemble a run into a structured results file and render a short report (research question, key finding scoped to its estimand, estimates, figures, caveats, cleaning summary, formal verification, provenance and approvals) as Markdown and HTML. Stage 5 of epi-pipeline.
 stage: report
 ---
 
@@ -31,7 +31,8 @@ See `contracts.yaml` → `report`. `results.json` holds aggregates only; `report
 rendered from it, `report.html` from `report.md` (a failed conversion fails the stage).
 
 ## Method
-1. Collect aggregates, estimates, diagnostics, provenance and approvals into `results.json`.
+1. Collect the research question (from `00_protocol/question.json`), aggregates, estimates,
+   diagnostics, the Z3 results so far (`formal/*.json`), provenance and approvals into `results.json`.
 2. Derive the verdict and headline by the rule above.
 3. Render `report.md` from `results.json` only; no row-level object is available to the renderer.
 
@@ -45,12 +46,30 @@ rendered from it, `report.html` from `report.md` (a failed conversion fails the 
 - `caveats_present`: all model warnings and assumptions appear.
 - `figures_resolve`: both figure links exist.
 - `no_case_ids`: no case id with letters appears as a token (literal comparison; numeric-only ids cannot be checked and are counted in the detail).
+- `question_stated`: the research question and every PECO description equal `00_protocol/question.json`.
+- `hypothesis_assessed` (v0.8): the hypothesis outcome is recomputed from the interval, the region and the drift flag (supported, contradicted, inconclusive or not assessable), and the "Hypothesis versus observation" section states it with the observed numbers.
+- `formal_summary_matches`: the formal-verification table has one row per formal set, recomputed from `formal/<set>.json`, all discharged.
+
+## Formal obligations
+`framework/formal/theory/report.smt2`, discharged by Z3 after the validator. The interval comes from
+`03_model/estimates.csv`, the drift flag from `03_model/model_report.json`, the verdict from
+`results.json` and the claims from `report.md` (literal phrases); stable ascertainment is left free:
+- `facts_consistent`: vacuity guard.
+- `verdict_entailed_by_evidence`: the reported verdict is the one the decision rule gives.
+- `headline_makes_one_primary_claim`: exactly one primary claim in the key-finding line.
+- `claims_licensed_by_verdict`: every claim in the report is licensed, whatever is assumed about ascertainment.
+- `outbreak_claim_not_entailed`: witness — the evidence does not entail an outbreak-level claim.
+- `hypothesis_outcome_entailed` (v0.8): the reported hypothesis outcome is the one `hyp_outcome_of` gives for the interval, region and drift flag.
 
 ## Failure probes
+- `formal_report_outbreak_claim`: an outbreak-level sentence added to the report; Z3 must refuse it.
 - `report_false_headline`: headline changed to the opposite direction; must fail.
 - `report_extra_R`: an invented R value appended to the text; must fail.
 - `report_numeric_case_id`: a numeric case id must not cause a false alarm.
 - `report_regex_case_id`: a case id with regex characters must not crash the validator.
+- `hypothesis_assessed_and_recorded`: a supported hypothesis is reported and appended to the ledger.
+- `hypothesis_outcome_misreported`: the outcome changed in results.json; the validator must fail.
+- `formal_hypothesis_outcome_misreported`: the same with the validator neutralised; Z3 must refuse it.
 - `completeness_drift_headline`: constant incidence with rising onset completeness must not produce a growth headline.
 
 ## Decisions

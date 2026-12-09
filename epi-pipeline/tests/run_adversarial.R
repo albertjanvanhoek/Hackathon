@@ -13,7 +13,7 @@ probe <- function(id, stage, finding, description, fn)
 
 copy_pipeline <- function() {
   dst <- file.path(tempfile("epi-probe-"), "epi-pipeline"); dir.create(dst, recursive = TRUE)
-  for (p in c("run_pipeline.R", "contracts.yaml", "framework", "skills", "specs", "data"))
+  for (p in c("run_pipeline.R", "contracts.yaml", "dictionary.yaml", "requirements.yaml", "architecture.yaml", "framework", "skills", "specs", "data", "docs"))
     file.copy(file.path(root, p), dst, recursive = TRUE)
   dir.create(file.path(dst, "evals"))
   for (p in c("expected.yaml", "score.R", "simulate.R", "calibration.R", "baseline.json", "cases"))

@@ -1,14 +1,24 @@
 #!/usr/bin/env Rscript
 # epi-analyse: clean linelist -> 02_analyse/{incidence_daily.csv, incidence_weekly.csv,
 #                                            completeness_weekly.csv, summary.json}
+# Everything is computed over the PECO population (00_protocol/question.json).
 suppressPackageStartupMessages({ library(yaml); library(jsonlite) })
 args <- commandArgs(trailingOnly = TRUE)
 spec <- read_yaml(args[1]); run_dir <- args[2]
 out <- file.path(run_dir, "02_analyse"); dir.create(out, recursive = TRUE, showWarnings = FALSE)
 
-clean <- read.csv(file.path(run_dir, "01_clean", "clean.csv"), colClasses = "character",
-                  na.strings = character(0))
+clean_all <- read.csv(file.path(run_dir, "01_clean", "clean.csv"), colClasses = "character",
+                      na.strings = character(0))
+# population restriction (P of the PECO question)
+pop <- fromJSON(file.path(run_dir, "00_protocol", "question.json"))$population$operational
+age_all_rec <- suppressWarnings(as.numeric(clean_all$age_years))
+in_pop <- rep(TRUE, nrow(clean_all))
+if (!isTRUE(pop$districts_all)) in_pop <- in_pop & clean_all$district %in% pop$districts
+if (!isTRUE(pop$sex_all)) in_pop <- in_pop & clean_all$sex %in% pop$sex
+if (!isTRUE(pop$age_all)) in_pop <- in_pop & !is.na(age_all_rec) & age_all_rec >= pop$age_range[1] & age_all_rec <= pop$age_range[2]
+clean <- clean_all[in_pop, ]
 onset <- as.Date(clean$date_onset[clean$date_onset != ""])
+if (!length(onset)) stop("no population case has a known onset date")
 cutoff <- as.Date(spec$data$cutoff_date)
 iso_monday <- function(d) d - (as.integer(format(d, "%u")) - 1L)
 
@@ -42,6 +52,7 @@ age <- suppressWarnings(as.numeric(clean$age_years))
 age_band <- cut(age, breaks = bands, right = FALSE, include.lowest = TRUE)
 tab <- function(x) as.list(table(x, useNA = "no"))
 write_json(list(
+  n_records_clean = nrow(clean_all), n_outside_population = sum(!in_pop),
   n_cases = nrow(clean), n_with_onset = length(onset), n_missing_onset = nrow(clean) - length(onset),
   n_without_report_date = sum(!has_rep),
   first_onset = format(min(onset)), last_onset = format(max(onset)), cutoff_date = format(cutoff),

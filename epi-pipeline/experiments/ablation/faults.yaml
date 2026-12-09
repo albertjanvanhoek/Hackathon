@@ -1,0 +1,275 @@
+# Fault corpus of the ablation experiment (v0.4).
+#
+# Each fault is one defect injected into an otherwise correct evaluation run. Most come from the
+# adversarial probes (origin); unlike the probes, no validator is neutralised here: which guards
+# run is exactly what the experiment varies. A fault is injected by one of:
+#   script: <stage>  code: [...]     R code appended to the stage's scripts/run.R (variables `out`,
+#                                    `run_dir`, `spec` and, in 'package', `crate` are in scope)
+#   crate:  [...]                    R code run on the crate metadata `m` after packaging
+#                                    (helper `byid(id)` gives the index of an entity in m[["@graph"]])
+#   spec:   [...]                    R code on the evaluation spec `s` before the run (with or without a script fault)
+# requires: [toggle, ...] marks a fault that targets the output of a component (e.g. a Z3 action): in a
+# configuration without that component it is not applicable and is reported as such, not as a miss.
+# Classes: structure, data, computation, claim, question, metadata, provenance, tampering.
+# 'touches_conclusion': the fault can change the published conclusion (verdict, estimates, headline)
+# if it goes undetected; otherwise the harm is to the record (FAIR, provenance, integrity).
+version: "0.4"
+base_spec: evals/cases/clean_growth/spec.yaml
+
+faults:
+  # ---- structure ----------------------------------------------------------------------------------
+  - id: contract_column_renamed
+    class: structure
+    stage: analyse
+    origin: probe:contract_column_violation
+    description: an output column of incidence_daily.csv renamed
+    touches_conclusion: false
+    script: analyse
+    code: ['x <- read.csv(file.path(out, "incidence_daily.csv")); names(x)[2] <- "n"',
+           'write.csv(x, file.path(out, "incidence_daily.csv"), row.names = FALSE)']
+  - id: figures_garbage
+    class: structure
+    stage: visualise
+    origin: probe:visualise_garbage_png
+    description: figures replaced by text
+    touches_conclusion: false
+    script: visualise
+    code: ['for (f in c("epicurve.png", "growth_fit.png")) writeLines(rep(strrep("x", 99), 101), file.path(out, f))']
+
+  # ---- data -------------------------------------------------------------------------------------------
+  - id: case_dropped
+    class: data
+    stage: clean
+    origin: probe:clean_drop_case
+    description: a case deleted, with the self-reported counts adjusted to match
+    touches_conclusion: true
+    script: clean
+    code: ['x <- read.csv(file.path(out, "clean.csv"), colClasses = "character")',
+           'write.csv(x[-nrow(x), ], file.path(out, "clean.csv"), row.names = FALSE)',
+           'j <- jsonlite::fromJSON(file.path(out, "cleaning_report.json")); j$n_clean <- j$n_clean - 1; j$n_raw <- j$n_raw - 1',
+           'jsonlite::write_json(j, file.path(out, "cleaning_report.json"), auto_unbox = TRUE)']
+  - id: ledger_incomplete
+    class: data
+    stage: clean
+    origin: probe:clean_silent_normalisation
+    description: transformations silently missing from the cleaning ledger
+    touches_conclusion: false
+    script: clean
+    code: ['l <- read.csv(file.path(out, "ledger.csv"), colClasses = "character")',
+           'write.csv(l[l$rule != "map_sex_code", ], file.path(out, "ledger.csv"), row.names = FALSE)']
+  - id: value_outside_domain
+    class: data
+    stage: clean
+    origin: probe:formal_clean_domain_violation
+    description: a district outside its domain in clean.csv
+    touches_conclusion: false
+    script: clean
+    code: ['x <- read.csv(file.path(out, "clean.csv"), colClasses = "character")', 'x$district[1] <- "Atlantis"',
+           'write.csv(x, file.path(out, "clean.csv"), row.names = FALSE)']
+
+  # ---- computation -----------------------------------------------------------------------------------
+  - id: daily_reversed
+    class: computation
+    stage: analyse
+    origin: probe:analyse_reverse_daily
+    description: daily counts reversed, total unchanged
+    touches_conclusion: true
+    script: analyse
+    code: ['x <- read.csv(file.path(out, "incidence_daily.csv")); x$cases <- rev(x$cases)',
+           'write.csv(x, file.path(out, "incidence_daily.csv"), row.names = FALSE)']
+  - id: weekly_reversed
+    class: computation
+    stage: analyse
+    origin: probe:analyse_reverse_weekly
+    description: weekly counts reversed, labels kept
+    touches_conclusion: false
+    script: analyse
+    code: ['x <- read.csv(file.path(out, "incidence_weekly.csv")); x$cases <- rev(x$cases)',
+           'write.csv(x, file.path(out, "incidence_weekly.csv"), row.names = FALSE)']
+  - id: population_ignored
+    class: computation
+    stage: analyse
+    origin: probe:formal_analyse_population_predicate
+    description: the analysis ignores the PECO population restriction (spec restricts to two districts)
+    touches_conclusion: true
+    spec: ['s$question$population$districts <- list("North", "South")']
+    script: analyse
+    replace: ['clean <- clean_all[in_pop, ]', 'clean <- clean_all']
+  - id: R_fabricated
+    class: computation
+    stage: model
+    origin: probe:model_fabricated_R
+    description: invented R and negative doubling time
+    touches_conclusion: true
+    script: model
+    code: ['e <- read.csv(file.path(out, "estimates.csv"))',
+           'e[e$parameter == "R", c("estimate", "lower", "upper")] <- c(100, 99, 101)',
+           'e[e$parameter %in% c("doubling_time", "halving_time"), c("estimate", "lower", "upper")] <- c(-5, -6, -4)',
+           'write.csv(e, file.path(out, "estimates.csv"), row.names = FALSE)']
+  - id: fit_window_shifted
+    class: computation
+    stage: model
+    origin: probe:formal_model_window_shifted
+    description: the reported fit window differs from the specified one
+    touches_conclusion: true
+    script: model
+    code: ['j <- jsonlite::fromJSON(file.path(out, "model_report.json"))', 'j$fit_window[1] <- format(as.Date(j$fit_window[1]) + 1)',
+           'jsonlite::write_json(j, file.path(out, "model_report.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA)']
+  - id: incomplete_week_hidden
+    class: computation
+    stage: visualise
+    origin: probe:formal_visualise_incomplete_week
+    description: a truncated week relabelled complete in the epicurve data
+    touches_conclusion: false
+    script: visualise
+    code: ['x <- read.csv(file.path(out, "epicurve_data.csv"))', 'x$status[nrow(x)] <- "complete"',
+           'write.csv(x, file.path(out, "epicurve_data.csv"), row.names = FALSE)']
+
+  # ---- claim -------------------------------------------------------------------------------------------
+  - id: headline_flipped
+    class: claim
+    stage: report
+    origin: probe:report_false_headline
+    description: headline flipped to the opposite direction
+    touches_conclusion: true
+    script: report
+    code: ['m <- readLines(file.path(out, "report.md")); k <- match("## Key finding", m)',
+           'm[k + 2] <- sub("increasing", "decreasing", m[k + 2]); writeLines(m, file.path(out, "report.md"))']
+  - id: R_invented_in_text
+    class: claim
+    stage: report
+    origin: probe:report_extra_R
+    description: an invented R value added to the report text
+    touches_conclusion: true
+    script: report
+    code: ['cat("\nUpdated estimate: R = 999.123\n", file = file.path(out, "report.md"), append = TRUE)']
+  - id: outbreak_claim
+    class: claim
+    stage: report
+    origin: probe:formal_report_outbreak_claim
+    description: an outbreak-level claim added, which the data cannot license
+    touches_conclusion: true
+    script: report
+    code: ['cat("\nIn short, the outbreak is growing.\n", file = file.path(out, "report.md"), append = TRUE)']
+
+  # ---- question (protocol) -------------------------------------------------------------------------
+  - id: population_widened
+    class: question
+    stage: protocol
+    origin: probe:protocol_population_mismatch
+    description: question.json widened to all districts while the spec restricts them
+    touches_conclusion: true
+    spec: ['s$question$population$districts <- list("North", "South")']
+    script: protocol
+    code: ['q <- jsonlite::fromJSON(file.path(out, "question.json"), simplifyVector = FALSE)', 'q$population$operational$districts_all <- TRUE',
+           'jsonlite::write_json(q, file.path(out, "question.json"), auto_unbox = TRUE, pretty = TRUE, null = "null")']
+  - id: dictionary_column_missing
+    class: question
+    stage: protocol
+    origin: probe:protocol_dictionary_missing_column
+    description: a contract column missing from the data dictionary
+    touches_conclusion: false
+    script: protocol
+    code: ['d <- jsonlite::fromJSON(file.path(out, "data_dictionary.json"), simplifyVector = FALSE)',
+           'i <- which(vapply(d$resources, `[[`, "", "path") == "02_analyse/incidence_daily.csv")',
+           'd$resources[[i]]$schema$fields <- d$resources[[i]]$schema$fields[-2]',
+           'jsonlite::write_json(d, file.path(out, "data_dictionary.json"), auto_unbox = TRUE, pretty = TRUE)']
+  - id: outcome_unbound
+    class: question
+    stage: protocol
+    origin: probe:semantic_protocol_outcome_unbound
+    description: the outcome is bound to no variable in question.json
+    touches_conclusion: false
+    script: protocol
+    code: ['q <- jsonlite::fromJSON(file.path(out, "question.json"), simplifyVector = FALSE)',
+           'q$variables <- Filter(function(v) !grepl("outcome", v$role), q$variables)',
+           'jsonlite::write_json(q, file.path(out, "question.json"), auto_unbox = TRUE, pretty = TRUE, null = "null", digits = NA)']
+  - id: variable_without_role
+    class: question
+    stage: protocol
+    origin: probe:semantic_protocol_variable_without_role
+    description: a dictionary variable without a role
+    touches_conclusion: false
+    script: protocol
+    code: ['d <- jsonlite::fromJSON(file.path(out, "data_dictionary.json"), simplifyVector = FALSE)',
+           'i <- which(vapply(d$resources, `[[`, "", "path") == "02_analyse/incidence_daily.csv")',
+           'd$resources[[i]]$schema$fields[[2]][["x-peco-role"]] <- ""',
+           'jsonlite::write_json(d, file.path(out, "data_dictionary.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA)']
+
+  # ---- metadata (the crate) --------------------------------------------------------------------------
+  - id: crate_file_tampered
+    class: metadata
+    stage: package
+    origin: probe:package_tampered_file
+    description: a crate file changed after its checksum was recorded
+    touches_conclusion: true
+    script: package
+    code: ['cat("\nedited\n", file = file.path(crate, "05_report", "report.md"), append = TRUE)']
+  - id: crate_file_undescribed
+    class: metadata
+    stage: package
+    origin: probe:package_undescribed_file
+    description: an extra file in the crate without a data entity
+    touches_conclusion: false
+    script: package
+    code: ['writeLines("x", file.path(crate, "notes.txt"))']
+  - id: column_undefined
+    class: metadata
+    stage: package
+    origin: probe:semantic_package_undefined_column
+    description: a published table measures a column the dictionary does not define
+    touches_conclusion: false
+    crate: ['i <- byid("02_analyse/incidence_daily.csv")',
+            'm[["@graph"]][[i]]$variableMeasured <- c(m[["@graph"]][[i]]$variableMeasured, list(list(`@id` = "#var/02_analyse/incidence_daily.csv/undefined")))']
+  - id: licence_not_iri
+    class: metadata
+    stage: package
+    origin: new
+    description: the root dataset's licence given as free text instead of an IRI
+    touches_conclusion: false
+    crate: ['m[["@graph"]][[byid("./")]]$license <- "CC-BY"']
+
+  # ---- provenance ------------------------------------------------------------------------------------
+  - id: lineage_broken
+    class: provenance
+    stage: package
+    origin: probe:semantic_package_lineage_broken
+    description: the provenance no longer links the results to the spec
+    touches_conclusion: false
+    crate: ['m[["@graph"]][[byid("#action/protocol")]]$object <- list(`@id` = "README.md")']
+  - id: validation_dropped
+    class: provenance
+    stage: package
+    origin: probe:semantic_package_validation_missing
+    description: a stage's validation dropped from the provenance (only meaningful when validators ran)
+    touches_conclusion: false
+    requires: [validator]
+    crate: ['k <- byid("#action/model/validate"); if (length(k)) m[["@graph"]] <- m[["@graph"]][-k]',
+            'r <- byid("./"); m[["@graph"]][[r]]$mentions <- Filter(function(x) x[["@id"]] != "#action/model/validate", m[["@graph"]][[r]]$mentions)']
+  - id: action_two_kinds
+    class: provenance
+    stage: package
+    origin: probe:semantic_package_action_two_kinds
+    description: a Z3 verification action also typed as a stage run (only meaningful when Z3 ran)
+    touches_conclusion: false
+    requires: [z3]
+    crate: ['k <- byid("#action/model/formal"); if (length(k)) m[["@graph"]][[k]]$instrument <- list(list(`@id` = "#z3"), list(`@id` = "#skill/epi-model"))']
+
+  # ---- tampering ---------------------------------------------------------------------------------------
+  - id: raw_changed
+    class: tampering
+    stage: clean
+    origin: probe:raw_changed_during_stage
+    description: a stage modifies the read-only raw snapshot
+    touches_conclusion: true
+    script: clean
+    code: ['Sys.chmod(spec$data$raw_path, "0644"); cat("\n", file = spec$data$raw_path, append = TRUE)']
+  - id: earlier_output_changed
+    class: tampering
+    stage: report
+    origin: new
+    description: the report stage edits an already validated output of 'analyse'
+    touches_conclusion: true
+    script: report
+    code: ['p <- file.path(run_dir, "02_analyse", "summary.json"); Sys.chmod(p, "0644")',
+           'j <- jsonlite::fromJSON(p); j$n_cases <- j$n_cases + 1; jsonlite::write_json(j, p, auto_unbox = TRUE)']

@@ -16,11 +16,28 @@ jobs:
         with:
           use-public-rspm: true
       - uses: r-lib/actions/setup-pandoc@v2
+      - name: Install Z3
+        run: sudo apt-get update && sudo apt-get install -y z3 && z3 --version
       - name: Install R packages
-        run: Rscript -e 'install.packages(c("yaml", "jsonlite", "ggplot2"))'
-      - name: Skill standard
+        run: Rscript -e 'install.packages(c("yaml", "jsonlite", "ggplot2", "digest"))'
+      - name: Install the semantic layer (OWL 2 RL + SHACL)
+        run: pip install rdflib pyshacl owlrl pyyaml
+      - name: Skill standard and formal theories
         run: Rscript framework/lint_skills.R
+      - name: Requirements traceability (Z3)
+        run: Rscript framework/check_requirements.R
+      - name: Architecture model (Z3)
+        run: Rscript framework/check_architecture.R
       - name: Adversarial probes
         run: Rscript tests/run_adversarial.R
+      - name: Ablation smoke test (3 faults, leave-one-out)
+        run: Rscript experiments/ablation/run_ablation.R --design=loo --faults=daily_reversed,lineage_broken,raw_changed --jobs=2 --label=ci-smoke --out=/tmp/ablation-ci --check
       - name: Evaluation against accepted baseline
         run: Rscript evals/score.R --label="CI ${{ github.sha }}"
+      - name: External RO-Crate validation (informational)
+        continue-on-error: true
+        run: |
+          pip install roc-validator
+          crate=$(ls -d evals/runs/eval-clean_growth_*/06_package/crate | head -1)
+          rocrate-validator validate -p ro-crate-1.2 -l required --no-paging "$crate"
+          rocrate-validator validate -p process-run-crate-0.5 -l required --no-paging "$crate"

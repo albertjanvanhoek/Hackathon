@@ -1,0 +1,52 @@
+# Implementation variants for the specification-adequacy and testing-comparator experiments (v0.7).
+# Each variant is a find/replace edit of framework/bend/core.bend. Together with the eight author-time
+# mutations (experiments/authoring/mutations.yaml, applied by their `bend` edits) they form the corpus.
+# task_correct is judged by hand against the requirements (protocol decision rule, claim licensing, ISO
+# weeks, PECO population), independently of either law set; the reason is given in `why`.
+# kind: task_invalid      - wrong for the task, built to satisfy LAWS.bend (v0.6) where possible;
+#       valid_alternative - right for the task, written differently.
+# Written 6 Dec 2026, before the experiment was run. The first two task-invalid variants are the
+# counterexamples of the methodological review of 5 Dec 2026.
+version: "0.7"
+variants:
+  - id: age_any_known_in_range
+    kind: task_invalid
+    task_correct: false
+    why: admits every case of known age to every age range (a 20-year-old to a 40-70 population)
+    replace: [['Bool.and(Nat.is_le(lo, a), Nat.is_le(a, hi))', 'True{}']]
+
+  - id: claims_up_down_swapped
+    kind: task_invalid
+    task_correct: false
+    why: a growing verdict licenses the claim that recorded cases are decreasing, and vice versa
+    replace: [["    case ClaimUp{}:\n      Verdict.is_growing(v)\n    case ClaimDown{}:\n      Verdict.is_declining(v)", "    case ClaimUp{}:\n      Verdict.is_declining(v)\n    case ClaimDown{}:\n      Verdict.is_growing(v)"]]
+
+  - id: outbreak_up_on_declining
+    kind: task_invalid
+    task_correct: false
+    why: with the ascertainment assumption, a declining verdict licenses the claim that the outbreak is growing
+    replace: [['Bool.and(Verdict.is_growing(v), asc)', 'Bool.and(Verdict.is_declining(v), asc)']]
+
+  - id: unsure_reporting_swapped
+    kind: task_invalid
+    task_correct: false
+    why: an uncertain verdict licenses the reporting-artifact claim and a completeness drift licenses the no-clear-trend claim
+    replace: [["    case ClaimUnsure{}:\n      Verdict.is_uncertain(v)\n    case ClaimReporting{}:\n      match v:\n        case UncertainObservation{}:\n          True{}\n        case Growing{}:\n          False{}\n        case Declining{}:\n          False{}\n        case Uncertain{}:\n          False{}", "    case ClaimUnsure{}:\n      match v:\n        case UncertainObservation{}:\n          True{}\n        case Growing{}:\n          False{}\n        case Declining{}:\n          False{}\n        case Uncertain{}:\n          False{}\n    case ClaimReporting{}:\n      Verdict.is_uncertain(v)"]]
+
+  - id: age_lower_bound_ignored
+    kind: task_invalid
+    task_correct: false
+    why: ignores the lower age bound (a 2-year-old enters a population aged 3-5)
+    replace: [['Bool.and(Nat.is_le(lo, a), Nat.is_le(a, hi))', 'Nat.is_le(a, hi)']]
+
+  - id: is_pos_includes_zero
+    kind: task_invalid
+    task_correct: false
+    why: changes the helper that LAWS.bend itself uses, so a lower bound of exactly 0 counts as growth and the v0.6 law changes meaning with it
+    replace: [["def Z.is_pos(z: Z) -> Bool:\n  match z:\n    case Neg{n}:\n      False{}\n    case Zer{}:\n      False{}", "def Z.is_pos(z: Z) -> Bool:\n  match z:\n    case Neg{n}:\n      False{}\n    case Zer{}:\n      True{}"]]
+
+  - id: age_conjunction_commuted
+    kind: valid_alternative
+    task_correct: true
+    why: the same age test with the two bounds checked in the other order
+    replace: [['Bool.and(Nat.is_le(lo, a), Nat.is_le(a, hi))', 'Bool.and(Nat.is_le(a, hi), Nat.is_le(lo, a))']]

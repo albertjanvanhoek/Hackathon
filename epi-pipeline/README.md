@@ -76,7 +76,7 @@ calibration), `tests/` (69 adversarial probes), `experiments/ablation/` (what ea
 
 ## Quick start
 
-R ≥ 4.1 with `yaml`, `jsonlite`, `ggplot2`; **Z3** on the PATH (`apt install z3`, `brew install z3`
+R ≥ 4.1 with `yaml`, `jsonlite`, `ggplot2`, `digest`; **Z3** on the PATH (`apt install z3`, `brew install z3`
 or `pip install z3-solver`; tested with 4.8.12); Python 3 with `rdflib`, `pyshacl`, `owlrl`, `pyyaml`
 for the semantic layer and the hook (`pip install rdflib pyshacl owlrl pyyaml`; tested with rdflib 7.6,
 pySHACL 0.40); `sha256sum` or `shasum`;

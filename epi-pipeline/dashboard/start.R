@@ -7,7 +7,7 @@
 # with the dashboard's Approve button; without one (Enter, or no terminal) the dashboard shows the
 # framework/approve.R command instead. The PIN is kept only in this process's memory.
 #
-# Needs: shiny, bslib, DT, commonmark, processx (install.packages(c("shiny","bslib","DT","commonmark","processx"))).
+# Needs: shiny, bslib, DT, commonmark, processx, digest (install.packages(c("shiny","bslib","DT","commonmark","processx","digest"))).
 if (!file.exists("run_pipeline.R")) stop("run this from the epi-pipeline/ folder: Rscript dashboard/start.R")
 args <- commandArgs(trailingOnly = TRUE)
 port <- if (length(args)) as.integer(args[1]) else 8787L

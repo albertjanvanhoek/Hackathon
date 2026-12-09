@@ -34,8 +34,10 @@ lo <- as.Date(ref$plausible_onset_min); hi <- as.Date(spec$data$cutoff_date)
 V$safe("onset_in_range", {
   on <- as.Date(clean$date_onset[clean$date_onset != ""], format = "%Y-%m-%d")
   rp <- as.Date(clean$date_report[clean$date_report != ""], format = "%Y-%m-%d")
-  length(on) > 0 && !anyNA(on) && all(on >= lo & on <= hi) && !anyNA(rp) && all(rp >= lo & rp <= hi)
-})
+  # at least one known outcome date: an onset date, or (v0.9, question counted by report date) a report date
+  by_report <- identical(V$spec$question$outcome$date_basis, "report")
+  (length(on) > 0 || (by_report && length(rp) > 0)) && !anyNA(on) && all(on >= lo & on <= hi) && !anyNA(rp) && all(rp >= lo & rp <= hi)
+}, "dates ISO and in range; some case has a known outcome date")
 V$safe("codes_standard", {
   age <- suppressWarnings(as.numeric(clean$age_years[clean$age_years != ""]))
   all(clean$sex %in% names(ref$sex_codes)) &&

@@ -1,4 +1,4 @@
-# The requests of 26 Nov - 1 Dec 2026, formalised as numbered requirements.
+# The requests of 26 Nov - 9 Dec 2026, formalised as numbered requirements.
 # Every requirement names the files that implement it and the checks that verify it:
 #   check:<stage>/<id>          a required validator check in contracts.yaml
 #   obligation:<set>/<id>       a Z3 obligation in framework/formal/theory/<set>.smt2
@@ -8,7 +8,7 @@
 # `Rscript framework/check_requirements.R` proves with Z3 (theory/requirements.smt2) that every
 # part of the request has requirements, and that every requirement is implemented and verified.
 # Changing this file is a team decision (it is protected for agents).
-version: "0.8"
+version: "0.9"
 
 request: >-
   Within this pipeline I would like to work with a formal research question (PECO) which is
@@ -49,6 +49,12 @@ request_learning: >-
   after a proposal for a hypothesis block, its formal outcome and a revision ledger:) Yes - please build
   this. And let's think about how we could close the loop - that is expanding/ammending the formal theory
   after observational data comes in. Because that would be formalizing the "true" learning.
+
+request_observation: >-
+  (9 Dec 2026, after the question conversation refused a missing-data analysis and a nowcast for Ebola
+  data with onset dates for 25% of cases:) I would like to prepare the pipeline for this type of questions -
+  as real life data is very messy. (Agreed scope: impute missing onsets, nowcast recent days, missingness
+  checks, a report-date fallback; transparent base-R methods; as options of the growth_trend question.)
 
 requirements:
   # ---- formal research question (PECO) -----------------------------------------------------
@@ -350,3 +356,41 @@ requirements:
     text: The current theory - each lineage's current version, its standing and the runs that contradict it - is written from the ledger as THEORY.md and as an SMT-LIB file that Z3 re-checks, and the ledger snapshot used by a run is part of its RO-Crate package.
     implemented_by: [framework/learn.R, skills/fair-package/scripts/run.R, framework/formal/theory/package.smt2]
     verified_by: [probe:revision_admitted, obligation:package/upstream_formal_passed]
+
+  # ---- messy observation processes: missing onset dates, reporting delay, report date (v0.9) ------------------
+  - id: M1
+    group: observation
+    text: The question states how the outcome is dated and handled - date_basis (onset or report), missing_onset (exclude or impute) and recent_days (trim or nowcast) - fixed in the protocol before the data and checked before the run; counting by report date imputes and nowcasts nothing; absent fields mean the v0.8 behaviour, so existing specs give identical results; the question conversation asks for them.
+    implemented_by: [framework/lib.R, framework/formal/theory/spec.smt2, skills/epi-protocol/scripts/run.R, framework/formal/theory/protocol.smt2, skills/epi-protocol/interview.md, dashboard/interview.R]
+    verified_by: [check:protocol/outcome_handling_matches_spec, obligation:spec/outcome_handling_consistent, obligation:protocol/outcome_handling_matches_spec, probe:spec_report_basis_with_impute, probe:protocol_outcome_handling_mismatch]
+  - id: M2
+    group: observation
+    text: The analyse stage reports how the share of cases with an onset date depends on district, sex, age band and report week (likelihood-ratio test per variable) and tabulates the population by report date, onset date and district, the aggregated input of imputation and nowcast; Z3 proves both tables equal the population predicate's counts.
+    implemented_by: [skills/epi-analyse/scripts/run.R, skills/epi-analyse/scripts/validate.R, framework/formal/theory/analyse.smt2, framework/formal/facts.R]
+    verified_by: [check:analyse/missingness_recomputed, check:analyse/report_onset_recomputed, obligation:analyse/report_onset_matches_predicate, obligation:analyse/missingness_counts_match_predicate, probe:analyse_report_onset_dropped, probe:formal_analyse_report_onset_dropped]
+  - id: M3
+    group: observation
+    text: Missing onset dates are imputed M times from the report date, drawing delays from cases with both dates reported nearby (same district when it has enough donors), with an approximate Bayesian bootstrap of the donors; the growth rate is fitted to every series and pooled with Rubin's rules (Barnard-Rubin degrees of freedom); the validator refits and pools independently and Z3 proves the series conserve the known and the imputed cases.
+    implemented_by: [skills/epi-model/scripts/adjust_core.R, skills/epi-model/scripts/run.R, skills/epi-model/scripts/validate.R, framework/formal/theory/model.smt2]
+    verified_by: [check:model/growth_rate_refit, check:model/imputation_consistent, obligation:model/adjustment_as_protocol, obligation:model/imputation_conserves_cases, probe:model_imputation_drops_cases, probe:formal_model_imputation_not_conserved, probe:imputation_corrects_completeness_drift, script:evals/score.R]
+  - id: M4
+    group: observation
+    text: Recent onset days are nowcast - the share already reported by the cutoff is estimated from the reporting triangle (reverse-time estimator, corrected for right truncation) and enters the growth model as an offset - so only the last right_truncation_days are left out; the delay distribution is published and recomputed by the validator.
+    implemented_by: [skills/epi-model/scripts/adjust_core.R, skills/epi-model/scripts/run.R, skills/epi-model/scripts/validate.R, framework/formal/theory/model.smt2]
+    verified_by: [check:model/nowcast_fraction_recomputed, obligation:model/nowcast_fraction_valid, probe:model_nowcast_fabricated, script:evals/score.R]
+  - id: M5
+    group: observation
+    text: When onset dates are absent or unusable, the outcome can be counted by report date end to end (clean, analyse, model, figures, report), with the population predicate applied to report dates.
+    implemented_by: [skills/epi-analyse/scripts/run.R, skills/epi-clean/scripts/validate.R, framework/formal/facts.R, framework/formal/theory/analyse.smt2]
+    verified_by: [check:analyse/daily_recomputed, obligation:analyse/daily_outcome_matches_predicate, probe:report_date_basis_runs]
+  - id: M6
+    group: observation
+    text: The verdict's drift flag counts only the diagnostics that can bias the chosen method - onset-date completeness when cases without onset are left out, the delay from onset to report when the method relies on it or counts by report date - by one rule (observation_drift_of) stated in the protocol, applied by the model, recomputed by the validators and proved by Z3; for the default handling it is the v0.8 rule.
+    implemented_by: [framework/formal/theory/core.smt2, skills/epi-model/scripts/run.R, skills/epi-report/scripts/run.R, skills/epi-report/scripts/validate.R, framework/formal/facts.R]
+    verified_by: [check:model/observation_drift_recomputed, obligation:model/observation_drift_by_rule, obligation:protocol/drift_rule_covers_uncorrected_bias, check:report/verdict_recomputed, obligation:report/verdict_entailed_by_evidence, probe:formal_model_drift_rule_ignored, probe:completeness_drift_headline]
+  - id: M7
+    group: observation
+    text: Every claim names exactly what was counted (the protocol's claim subject), the report gives the unadjusted estimate for comparison, and the methods are scored on simulated cases with known truth (missing onsets with a long delay, drifting completeness with imputation, no onset dates) and calibrated over many seeds for bias, coverage and false drift alarms.
+    implemented_by: [skills/epi-report/scripts/run.R, skills/epi-visualise/scripts/run.R, evals/simulate.R, evals/expected.yaml, evals/calibration_adjusted.R, evals/calibration_adjusted.md]
+    verified_by: [check:report/headline_matches_verdict, script:evals/score.R, script:evals/calibration_adjusted.R]
+

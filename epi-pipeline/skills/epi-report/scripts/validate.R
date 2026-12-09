@@ -12,8 +12,18 @@ r <- est[est$parameter == "growth_rate", ]
 f2 <- function(x) ifelse(is.finite(x), formatC(x, format = "f", digits = 2), "infinite")
 f3 <- function(x) ifelse(is.finite(x), formatC(x, format = "f", digits = 3), "Inf")
 
-# verdict: recomputed independently from estimates and the completeness diagnostic
-exp_verdict <- if (isTRUE(mrep$completeness_trend$drift)) "uncertain_observation" else
+# drift flag: the protocol's rule for the SPEC's outcome handling (v0.9), applied to the model's
+# diagnostics (which the model validator recomputed): completeness counts when cases without onset
+# date are left out of an onset count; the delay counts for report-date counts, imputation, nowcast
+o <- V$spec$question$outcome
+uses_completeness <- !identical(o$date_basis, "report") && !identical(o$missing_onset, "impute")
+uses_delay <- identical(o$date_basis, "report") || identical(o$missing_onset, "impute") || identical(o$recent_days, "nowcast")
+exp_drift <- (uses_completeness && isTRUE(mrep$completeness_trend$drift)) || (uses_delay && isTRUE(mrep$delay_trend$drift))
+Q0 <- jsonlite::fromJSON(V$path("00_protocol", "question.json"), simplifyVector = FALSE)
+subject <- Q0$outcome$operational$subject %||% "recorded cases with a known onset date"
+
+# verdict: recomputed independently from estimates and the drift rule
+exp_verdict <- if (exp_drift) "uncertain_observation" else
   if (r$lower > 0) "growing" else if (r$upper < 0) "declining" else "uncertain"
 V$check("verdict_recomputed", identical(res$verdict, exp_verdict), sprintf("%s vs expected %s", res$verdict, exp_verdict))
 
@@ -29,7 +39,7 @@ V$safe("headline_matches_verdict", {
       grepl(paste0(pct, "%"), line, fixed = TRUE) && grepl(f2(du$estimate), line, fixed = TRUE),
     uncertain = grepl("uncertain", line) && !grepl("increasing|decreasing", line),
     uncertain_observation = grepl("may reflect reporting", line) && !grepl("increasing|decreasing", line))
-  identical(line, res$headline) && words_ok && sum(md == res$headline) == 1 &&
+  identical(line, res$headline) && words_ok && grepl(tolower(subject), tolower(line), fixed = TRUE) && sum(md == res$headline) == 1 &&
     !grepl("outbreak is (growing|declining)", txt, ignore.case = TRUE)
 })
 
@@ -107,7 +117,7 @@ V$safe("hypothesis_assessed", {
     eps <- 1e-9 * max(1, abs(c(a, b, lo, hi)))
     pts <- c(lo, hi, c(a, b, a - eps, a + eps, b - eps, b + eps)[c(a, b, a - eps, a + eps, b - eps, b + eps) >= lo &
                                                                  c(a, b, a - eps, a + eps, b - eps, b + eps) <= hi])
-    exp_outcome <- if (isTRUE(mrep$completeness_trend$drift)) "not_assessable" else
+    exp_outcome <- if (exp_drift) "not_assessable" else
       if (all(member(pts))) "supported" else if (!any(member(pts))) "contradicted" else "inconclusive"
     words <- c(supported = "^\\*\\*Outcome:\\*\\* Supported:", contradicted = "^\\*\\*Outcome:\\*\\* Contradicted:",
                inconclusive = "^\\*\\*Outcome:\\*\\* Inconclusive:", not_assessable = "^\\*\\*Outcome:\\*\\* Not assessable:")

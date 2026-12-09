@@ -137,7 +137,50 @@ check_spec <- function(spec, contracts) {
   for (code in names(spec$reference$sex_codes %||% list()))
     if (!is.null(spec$reference$sex_codes[[code]]) && !is.atomic(unlist(spec$reference$sex_codes[[code]])))
       add("reference.sex_codes.%s: must be a list of codes", code)
-  c(errs, check_hypothesis(spec$hypothesis))
+  c(errs, check_outcome_handling(spec), check_hypothesis(spec$hypothesis))
+}
+
+# ---- outcome handling (optional; v0.9) ----------------------------------------------
+# question.outcome.date_basis     onset (default) | report: count cases by onset date or by report date
+# question.outcome.missing_onset  exclude (default) | impute: cases without onset date left out, or their
+#                                 onset imputed from the report date (onset basis only)
+# question.outcome.recent_days    trim (default) | nowcast: the last right_truncation_days left out, or the
+#                                 recent onset days corrected for reporting delay (onset basis only)
+# model.adjustment                imputations, max_delay_days, donor_window_days, min_donors, seed, delay_drift_days
+OUTCOME_HANDLING <- list(date_basis = c("onset", "report"), missing_onset = c("exclude", "impute"),
+                         recent_days = c("trim", "nowcast"))
+ADJUSTMENT_RULES <- list(imputations = c(2, 200), max_delay_days = c(1, 120), donor_window_days = c(1, 60),
+                         min_donors = c(1, 1000), seed = c(0, .Machine$integer.max), delay_drift_days = c(0.5, 60))
+outcome_handling_of <- function(spec) {
+  o <- spec$question$outcome
+  setNames(lapply(names(OUTCOME_HANDLING), function(k) o[[k]] %||% OUTCOME_HANDLING[[k]][1]), names(OUTCOME_HANDLING))
+}
+check_outcome_handling <- function(spec) {
+  e <- character(); add <- function(...) e <<- c(e, sprintf(...))
+  o <- spec$question$outcome
+  for (k in names(OUTCOME_HANDLING)) {
+    v <- o[[k]]
+    if (!is.null(v) && !(is.character(v) && length(v) == 1 && v %in% OUTCOME_HANDLING[[k]]))
+      add("question.outcome.%s: invalid value %s (expected one of %s)", k, paste(format(unlist(v)), collapse = ","),
+          paste(OUTCOME_HANDLING[[k]], collapse = ", "))
+  }
+  if (length(e)) return(e)
+  oh <- outcome_handling_of(spec)
+  if (oh$date_basis == "report" && (oh$missing_onset != "exclude" || oh$recent_days != "trim"))
+    add("question.outcome: counting by report date needs missing_onset: exclude and recent_days: trim (onset dates are not used)")
+  a <- spec$model$adjustment
+  if (!is.null(a)) {
+    if (!is.list(a) || is.null(names(a))) return(c(e, "model.adjustment: must be a map"))
+    unknown <- setdiff(names(a), names(ADJUSTMENT_RULES))
+    if (length(unknown)) add("model.adjustment: unknown key(s) %s", paste(unknown, collapse = ", "))
+    for (k in intersect(names(a), names(ADJUSTMENT_RULES))) {
+      v <- a[[k]]; rg <- ADJUSTMENT_RULES[[k]]
+      int_needed <- k != "delay_drift_days"
+      if (!(is.numeric(v) && length(v) == 1 && is.finite(v) && (!int_needed || v == round(v)) && v >= rg[1] && v <= rg[2]))
+        add("model.adjustment.%s: must be %s in [%s, %s]", k, if (int_needed) "an integer" else "a number", format(rg[1]), format(rg[2]))
+    }
+  }
+  e
 }
 
 # ---- hypothesis (optional; v0.8) ----------------------------------------------

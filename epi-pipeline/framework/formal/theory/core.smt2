@@ -76,3 +76,17 @@
   (ite drift h_not_assessable
     (ite (ci_inside k a b lo hi) h_supported
       (ite (ci_disjoint k a b lo hi) h_contradicted h_inconclusive))))
+
+;; ---- observation drift by outcome handling (v0.9) ---------------------------------------------
+;; Codes from the question's outcome handling: basis 0 onset / 1 report; missing 0 exclude / 1 impute;
+;; recent 0 trim / 1 nowcast. A diagnostic of the observation process can bias the estimand only if the
+;; method does not correct for it: onset-date completeness matters when cases without an onset date are
+;; left out of an onset-based count; the delay from onset to report matters whenever the method relies
+;; on it (imputation, nowcast) or the outcome is counted by report date. The verdict's drift flag is the
+;; disjunction of the diagnostics that matter. This is the only place the rule is defined;
+;; skills/epi-protocol states it, skills/epi-model applies it, the model and report obligations check it.
+(define-fun completeness_bias_uncorrected ((basis Int) (missing Int)) Bool (and (= basis 0) (= missing 0)))
+(define-fun delay_bias_relevant ((basis Int) (missing Int) (recent Int)) Bool (or (= basis 1) (= missing 1) (= recent 1)))
+(define-fun observation_drift_of ((basis Int) (missing Int) (recent Int) (completeness_drift Bool) (delay_drift Bool)) Bool
+  (or (and (completeness_bias_uncorrected basis missing) completeness_drift)
+      (and (delay_bias_relevant basis missing recent) delay_drift)))

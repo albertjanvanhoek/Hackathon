@@ -69,6 +69,27 @@ V$safe("protocol_renders_question", {
 })
 # hypothesis: re-derived from the spec with the framework's own normaliser (framework/lib.R)
 source(file.path(root, "framework", "lib.R"))
+
+# outcome handling (v0.9): codes, claim subject, number of series, drift sources and the outcome
+# variable re-derived from the spec with the framework's defaults (framework/lib.R)
+V$safe("outcome_handling_matches_spec", {
+  oh <- outcome_handling_of(spec); op <- Q$outcome$operational
+  rep <- oh$date_basis == "report"; imp <- oh$missing_onset == "impute"; now <- oh$recent_days == "nowcast"
+  a <- spec$model$adjustment; M <- if (imp || now) as.integer(a$imputations %||% 20L) else 1L
+  ext <- c(if (imp) "missing onset dates imputed", if (now) "recent days corrected for reporting delay")
+  subj <- if (rep) "recorded cases by report date" else if (imp) sprintf("recorded cases by onset date (%s)", paste(ext, collapse = ", ")) else
+    paste0("recorded cases with a known onset date", if (length(ext)) sprintf(" (%s)", ext) else "")
+  out_var <- if (imp || now) "03_model/imputations.csv:cases" else "02_analyse/incidence_daily.csv:cases"
+  claims <- vapply(Q$decision_rule, `[[`, "", "licensed_claim")
+  identical(op$date_basis, oh$date_basis) && identical(op$missing_onset, oh$missing_onset) &&
+    identical(op$recent_days, oh$recent_days) && identical(op$subject, subj) && identical(as.integer(op$n_series), M) &&
+    identical(op$variable, out_var) &&
+    identical(isTRUE(Q$observation_drift$completeness), !rep && !imp) &&
+    identical(isTRUE(Q$observation_drift$delay), rep || imp || now) &&
+    all(grepl(subj, claims, fixed = TRUE)) &&
+    any(vapply(Q$variables, function(v) identical(paste0(v$file, ":", v$variable), out_var) && identical(v$role, "outcome"), TRUE)) &&
+    any(grepl(sprintf("date basis `%s`; missing onset dates `%s`; recent days `%s`", oh$date_basis, oh$missing_onset, oh$recent_days), md, fixed = TRUE))
+}, "date basis, missing onsets, recent days, claim subject and outcome variable re-derived from the spec")
 V$safe("hypothesis_matches_spec", {
   h <- spec$hypothesis; H <- Q$hypothesis
   if (is.null(h)) identical(H$present, FALSE) && any(grepl("^None: this analysis is descriptive", md)) else {

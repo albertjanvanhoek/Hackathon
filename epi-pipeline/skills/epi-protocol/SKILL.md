@@ -10,8 +10,8 @@ stage: protocol
 
 ## Purpose
 Fix what the analysis is about before looking at the data: the population, exposure,
-comparator, outcome, time frame, effect measure, how missing onset dates are handled and how
-the verdict is decided. The result is a pre-registration bound by hash to everything after it.
+comparator, outcome, time frame, effect measure, how the outcome is dated and how missing onset
+dates and the most recent days are handled (v0.9), and how the verdict is decided. The result is a pre-registration bound by hash to everything after it.
 
 ## Claims this output supports
 `question.json` is the operational research question of this run and `data_dictionary.*`
@@ -31,11 +31,16 @@ See `contracts.yaml` → `protocol`. Reads only `input/spec.yaml`, plus the fram
 2. Population: unique recorded cases notified by the cutoff; `districts`, `sex`, `age_years`
    resolved to explicit lists or ranges (`all` is kept as a flag and expanded for reading).
 3. Exposure / comparator: onset day t+1 versus t (offsets 1 and 0) within the time frame.
-4. Outcome: population cases with a known, plausible onset date per onset day.
+4. Outcome: population cases per outcome day, by the spec's outcome handling (v0.9; defaults
+   reproduce v0.8): `date_basis` onset (cases with a known, plausible onset date) or report (cases
+   by report date); `missing_onset` exclude or impute (onset imputed from the report date, M series);
+   `recent_days` trim or nowcast (offset for the share already reported). The protocol records the
+   claim subject (what exactly is counted), the number of series and which drift diagnostics count.
 5. Time frame: the spec's fit window, or for `auto` first onset to cutoff − truncation.
 6. Effect measure: log incidence-rate ratio per day (r), with the derived quantities.
-7. Missing outcome timing, decision rule, licensed and unlicensed claims, assumptions:
-   fixed text that mirrors `framework/formal/theory/core.smt2`.
+7. Missing outcome timing, recent days, the drift rule (`observation_drift_of`), decision rule,
+   licensed and unlicensed claims (about the claim subject), assumptions (missing at random given
+   report date and district when imputing): fixed text that mirrors `framework/formal/theory/core.smt2`.
 8. Data dictionary: `dictionary.yaml` plus the raw columns of the spec mapping, domains
    resolved from the spec.
 
@@ -51,6 +56,7 @@ Re-derives from the spec, `contracts.yaml` and `dictionary.yaml`:
 - `peco_variables_in_dictionary`: every variable referenced by the question is in the dictionary.
 - `dictionary_csv_matches_json`: the CSV and the Table Schema JSON list the same variables and types.
 - `protocol_renders_question`: `protocol.md` contains the question, every PECO description and every verdict.
+- `outcome_handling_matches_spec` (v0.9): date basis, missing onsets, recent days, claim subject, number of series, drift sources and the outcome variable re-derived from the spec.
 - `hypothesis_matches_spec` (v0.8): the hypothesis in question.json (id, version, statement, region, revision fields, empirical content) equals the spec's, and protocol.md states it under "Hypothesis (stated before the data)"; with no hypothesis, protocol.md says the analysis is descriptive.
 
 ## Formal obligations
@@ -73,6 +79,8 @@ Re-derives from the spec, `contracts.yaml` and `dictionary.yaml`:
 - `hypothesis_inconclusive_sound`: theorem — if the outcome is inconclusive, the interval has values both inside and outside the region.
 - `hypothesis_well_formed`: the hypothesis region is well formed, within the plausible range of r and about the question's effect measure (vacuous without a hypothesis).
 - `hypothesis_falsifiable`: witness — some plausible value of r would contradict the hypothesis.
+- `outcome_handling_matches_spec` (v0.9): the outcome handling and number of series in question.json are the spec's.
+- `drift_rule_covers_uncorrected_bias` (v0.9): the drift sources stated are those of `observation_drift_of` for this handling, and for the default handling the rule is exactly the v0.8 completeness rule.
 
 Semantic checks (v0.3): `framework/semantic/check.py protocol`, after Z3. The question and the dictionary
 become a knowledge graph in the epi ontology (`framework/semantic/ontology/epi.ttl`), closed under OWL 2 RL
@@ -94,6 +102,8 @@ and checked with the SHACL shapes in `framework/semantic/shapes/protocol.ttl`; r
 - `semantic_protocol_outcome_unbound`: the outcome bound to no variable (validator neutralised); the semantic step must fail.
 - `semantic_protocol_variable_without_role`: a dictionary variable without a role (validator neutralised); the semantic step must fail.
 - `formal_hypothesis_not_about_estimand`: the hypothesis moved to another estimand (validator neutralised); Z3 must refuse it.
+- `protocol_outcome_handling_mismatch` (v0.9): question.json leaves out missing onsets while the spec imputes them (validator neutralised); Z3 must refuse it.
+- `spec_report_basis_with_impute` (v0.9): counting by report date while imputing onsets; the harness must reject the spec.
 - `hypothesis_unfalsifiable`, `revision_ignores_evidence`, `revision_still_contradicted`, `revision_unchanged_claim`, `ledger_tampered`: refused before the run by the learning obligations (`framework/formal/theory/learning.smt2`); `revision_admitted`: a valid revision is admitted and recorded.
 
 ## Decisions
@@ -101,9 +111,11 @@ and checked with the SHACL shapes in `framework/semantic/shapes/protocol.ttl`; r
   In the dashboard this is a conversation (`interview.md`, run by `dashboard/interview.R`): Claude, with no
   tools and no data, asks one thing at a time, keeps a protocol card and ends with a plain-language
   read-back. Only the human's confirmation of the read-back writes the `question:` and `hypothesis:` blocks.
-- Human decides: the question itself, at the `protocol` checkpoint, before any data is cleaned.
+- Human decides: the question itself, including the outcome handling (impute, nowcast, report date),
+  at the `protocol` checkpoint, before any data is cleaned.
 
 ## Upgrade path
 More question types (comparisons between groups or periods, with their own effect measures and
-decision rules) as new `question.type` values, each with its own formal theory. Keep
+decision rules) as new `question.type` values, each with its own formal theory. Further outcome
+handling: imputation conditioned on age and sex, time-varying delays. Keep
 `question.json` and the dictionary formats.

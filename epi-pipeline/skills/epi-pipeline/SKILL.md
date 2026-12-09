@@ -29,6 +29,11 @@ tell the human, do not try to work around it. Stage-by-stage, what Z3 proves is 
      (which districts, sexes, ages; `all` only when the request means everyone), the plain-language
      descriptions of P, E, C and O, and a one-sentence `text`. Do not restrict the population to
      what looks interesting in the data: the question comes from the request.
+   - `question.outcome`: how messy dates are handled (v0.9; docs/ARCHITECTURE.md §12), from the
+     request and a look at the raw file, never from results: `missing_onset: impute` when many cases
+     lack an onset date but have a report date; `recent_days: nowcast` when the most recent trend
+     matters and delays are long (then set `model.right_truncation_days` to about 2);
+     `date_basis: report` when onset dates are absent or unusable. Say what each assumes.
    - `fair:` title, description, keywords; licence, creators and `row_level_data` are proposed by
      you and **decided by the human** (default `reference_only` for real surveillance data).
    Show it to the human; run only after confirmation.

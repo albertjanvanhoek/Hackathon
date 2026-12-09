@@ -77,7 +77,32 @@ spec_facts <- function(ctx) {
     def_const("pop_age_all", "Bool", smt_bool(age_all)),
     def_const("pop_age_lo", "Real", smt_real(age_rng[1])), def_const("pop_age_hi", "Real", smt_real(age_rng[2])),
     def_pred1("is_stage", stages),
-    def_pred1("is_checkpoint", unlist(s$checkpoints)))
+    def_pred1("is_checkpoint", unlist(s$checkpoints)),
+    outcome_handling_facts(s))
+}
+
+# ---- outcome handling (v0.9): codes of question.outcome and the model.adjustment parameters ----------------
+# date_basis 0 onset / 1 report; missing_onset 0 exclude / 1 impute; recent_days 0 trim / 1 nowcast.
+# Absent fields take their defaults (the v0.8 behaviour); unknown values get code -1 (refused by Z3).
+HANDLING_CODES <- list(date_basis = c(onset = 0L, report = 1L), missing_onset = c(exclude = 0L, impute = 1L),
+                       recent_days = c(trim = 0L, nowcast = 1L))
+ADJUSTMENT_DEFAULTS <- list(imputations = 20, max_delay_days = 28, donor_window_days = 7, min_donors = 10,
+                            seed = 1, delay_drift_days = 2)
+handling_code <- function(k, v) {
+  codes <- HANDLING_CODES[[k]]; if (is.null(v)) return(codes[[1]])
+  if (is.character(v) && length(v) == 1 && v %in% names(codes)) codes[[v]] else -1L
+}
+handling_codes_of <- function(outcome) setNames(lapply(names(HANDLING_CODES), function(k) handling_code(k, outcome[[k]])), names(HANDLING_CODES))
+outcome_handling_facts <- function(s) {
+  h <- handling_codes_of(s$question$outcome)
+  a <- s$model$adjustment %||% list(); val <- function(k) as.numeric(a[[k]] %||% ADJUSTMENT_DEFAULTS[[k]])
+  c(def_const("oh_basis", "Int", smt_int(h$date_basis)), def_const("oh_missing", "Int", smt_int(h$missing_onset)),
+    def_const("oh_recent", "Int", smt_int(h$recent_days)),
+    def_const("adj_imputations", "Int", smt_int(val("imputations"))), def_const("adj_max_delay", "Int", smt_int(val("max_delay_days"))),
+    def_const("adj_donor_window", "Int", smt_int(val("donor_window_days"))), def_const("adj_min_donors", "Int", smt_int(val("min_donors"))),
+    def_const("adj_delay_drift_days", "Real", smt_real(val("delay_drift_days"))),
+    # the number of series the model fits: M imputations when anything is imputed or nowcast, else 1
+    def_const("adj_M", "Int", smt_int(if (h$missing_onset == 1L || h$recent_days == 1L) val("imputations") else 1)))
 }
 
 # ---- protocol --------------------------------------------------------------------------------
@@ -125,7 +150,19 @@ protocol_facts <- function(ctx) {
     def_relation("dict_col", dd$cols), def_relation("contract_col", contract_columns(ctx)),
     def_relation("peco_var", pv), def_relation("dict_categorical", dd$categorical),
     def_relation("dict_value", dd$values),
+    question_handling_facts(q),
     hypothesis_facts(q))
+}
+# the outcome handling as written in 00_protocol/question.json (v0.9)
+question_handling_facts <- function(q) {
+  op <- q$outcome$operational
+  h <- handling_codes_of(list(date_basis = op$date_basis %||% "onset", missing_onset = op$missing_onset %||% "exclude",
+                              recent_days = op$recent_days %||% "trim"))
+  c(def_const("q_oh_basis", "Int", smt_int(h$date_basis)), def_const("q_oh_missing", "Int", smt_int(h$missing_onset)),
+    def_const("q_oh_recent", "Int", smt_int(h$recent_days)),
+    def_const("q_n_series", "Int", smt_int(op$n_series %||% 1L)),
+    def_const("q_drift_completeness", "Bool", smt_bool(isTRUE(q$observation_drift$completeness %||% TRUE))),
+    def_const("q_drift_delay", "Bool", smt_bool(isTRUE(q$observation_drift$delay %||% FALSE))))
 }
 # the hypothesis as stated in 00_protocol/question.json (v0.8)
 hypothesis_facts <- function(q) {
@@ -179,7 +216,7 @@ record_patterns <- function(cl) {
   on <- ifelse(cl$date_onset == "", NA, day_int(ifelse(cl$date_onset == "", "1970-01-01", cl$date_onset)))
   rp <- ifelse(cl$date_report == "", NA, day_int(ifelse(cl$date_report == "", "1970-01-01", cl$date_report)))
   key <- data.frame(d = cl$district, s = cl$sex, ak = !is.na(age), a = ifelse(is.na(age), 0, age),
-                    on = on, rw = ifelse(is.na(rp), NA, monday_int(rp)), stringsAsFactors = FALSE)
+                    on = on, rp = rp, rw = ifelse(is.na(rp), NA, monday_int(rp)), stringsAsFactors = FALSE)
   k <- do.call(paste, c(lapply(key, function(x) ifelse(is.na(x), "NA", as.character(x))), sep = "\r"))
   first <- !duplicated(k)
   out <- key[first, ]; out$n <- as.integer(table(factor(k, levels = k[first])))
@@ -204,11 +241,44 @@ analyse_facts <- function(ctx) {
   dd <- day_int(dl$date); wd <- day_int(wk$week_start); cw <- day_int(cp$report_week_start)
   po <- p[!is.na(p$on), ]; pr <- p[!is.na(p$rw), ]
   on_days <- sort(unique(po$on)); rw_weeks <- sort(unique(pr$rw))
+  # v0.9: the outcome date is the onset date, or the report date when the spec counts by report date
+  by_report <- handling_codes_of(ctx$spec$question$outcome)$date_basis == 1L
+  rp_days <- sort(unique(pr$rp))
+  roc <- read.csv(src(ctx, "02_analyse/report_onset_counts.csv"), colClasses = c("character", "character", "character", "numeric"))
+  ro_on <- ifelse(roc$date_onset == "", NA, day_int(ifelse(roc$date_onset == "", "1970-01-01", roc$date_onset)))
+  ro_rp <- ifelse(roc$date_report == "", NA, day_int(ifelse(roc$date_report == "", "1970-01-01", roc$date_report)))
+  ro_on_days <- sort(unique(ro_on[!is.na(ro_on)])); ro_weeks <- sort(unique(monday_int(ro_rp[!is.na(ro_rp)])))
+  ms <- read.csv(src(ctx, "02_analyse/missingness.csv"), colClasses = c("character", "character", "numeric", "numeric", "numeric", "character"))
+  str_fun <- function(name, keys, values) smt_table_fun(name, keys, values, smt_int, "0", arg_sort = "String", emit_key = smt_str)
+  grp_str <- function(name, keys, col, with_onset)
+    smt_table_fun(name, keys, vapply(keys, function(k) { x <- p[p[[col]] == k & (if (with_onset) !is.na(p$on) else TRUE), ]
+                                                           if (nrow(x)) smt_sum(pop_term(x)) else "0" }, ""),
+                  identity, "0", arg_sort = "String", emit_key = smt_str)
+  ms_rows <- function(v) ms[ms$variable == v, ]
   c(";; ---- analyse facts (01_clean/clean.csv record patterns; 02_analyse outputs) ----",
     sprintf(";; %d records in %d distinct patterns", nrow(cl), nrow(p)),
     def_const("pop_count", "Int", smt_sum(pop_term(p))),
     def_const("pop_onset_count", "Int", smt_sum(pop_term(po))),
     grouped_fun("pop_onset_on", on_days, lapply(on_days, function(d) pop_term(po[po$on == d, ]))),
+    grouped_fun("pop_report_on", rp_days, lapply(rp_days, function(d) pop_term(pr[pr$rp == d, ]))),
+    sprintf("(define-fun pop_outcome_on ((x Int)) Int (%s x))", if (by_report) "pop_report_on" else "pop_onset_on"),
+    def_const("pop_missing_with_report", "Int", { x <- pr[is.na(pr$on), ]; if (nrow(x)) smt_sum(pop_term(x)) else "0" }),
+    # 02_analyse/report_onset_counts.csv aggregated three ways
+    def_const("ro_total", "Int", smt_int(sum(roc$cases))),
+    def_const("ro_missing_with_report", "Int", smt_int(sum(roc$cases[is.na(ro_on) & !is.na(ro_rp)]))),
+    def_const("ro_min_cases", "Int", smt_int(if (nrow(roc)) min(roc$cases) else 1)),
+    smt_table_fun("ro_onset_on", ro_on_days, vapply(ro_on_days, function(d) sum(roc$cases[!is.na(ro_on) & ro_on == d]), 0), smt_int, "0"),
+    smt_table_fun("ro_report_week_n", ro_weeks, vapply(ro_weeks, function(w) sum(roc$cases[!is.na(ro_rp) & monday_int(ro_rp) == w]), 0), smt_int, "0"),
+    # 02_analyse/missingness.csv rows for district and sex, against the predicate's counts
+    def_pred1("ms_district_level", ms_rows("district")$level), def_pred1("ms_sex_level", ms_rows("sex")$level),
+    str_fun("ms_district_n", ms_rows("district")$level, ms_rows("district")$n_cases),
+    str_fun("ms_district_k", ms_rows("district")$level, ms_rows("district")$n_with_onset),
+    str_fun("ms_sex_n", ms_rows("sex")$level, ms_rows("sex")$n_cases),
+    str_fun("ms_sex_k", ms_rows("sex")$level, ms_rows("sex")$n_with_onset),
+    grp_str("pop_district_n", unique(c(p$d, ms_rows("district")$level)), "d", FALSE),
+    grp_str("pop_district_k", unique(c(p$d, ms_rows("district")$level)), "d", TRUE),
+    grp_str("pop_sex_n", unique(c(p$s, ms_rows("sex")$level)), "s", FALSE),
+    grp_str("pop_sex_k", unique(c(p$s, ms_rows("sex")$level)), "s", TRUE),
     grouped_fun("pop_report_week_n", rw_weeks, lapply(rw_weeks, function(w) pop_term(pr[pr$rw == w, ]))),
     grouped_fun("pop_report_week_k", rw_weeks, lapply(rw_weeks, function(w) { x <- pr[pr$rw == w & !is.na(pr$on), ]
                                                                                  if (nrow(x)) pop_term(x) else character() })),
@@ -251,7 +321,45 @@ model_facts <- function(ctx) {
     def_const("dur_hi_inf", "Bool", smt_bool(is.infinite(du$upper))), def_const("dur_hi", "Real", fin(du$upper)),
     def_const("win0", "Int", smt_int(win[1])), def_const("win1", "Int", smt_int(win[2])),
     def_const("report_trunc_days", "Int", smt_int(rep$right_truncation_days)),
-    def_const("series_first", "Int", smt_int(min(day_int(dl$date)))))
+    def_const("series_first", "Int", smt_int(min(day_int(dl$date)))),
+    model_adjustment_facts(ctx, rep, dl))
+}
+
+# v0.9: the series the model was fitted to (03_model/imputations.csv), grouped by day and by imputation
+# (the grouping is extraction; every value is a sum of the file's own numbers, added up by Z3), the
+# model's own account of the outcome handling and of the drift diagnostics (model_report.json), and
+# 02_analyse. Per-row identities are checked by the stage validator; Z3 works on the grouped tables,
+# which stay small (days x imputations would not: Z3 cannot search tables of thousands of rows).
+lit_sum <- function(v) smt_sum(smt_int(v))
+model_adjustment_facts <- function(ctx, rep, dl) {
+  imp <- read.csv(src(ctx, "03_model/imputations.csv"), colClasses = c("numeric", "character", "numeric", "numeric", "numeric"))
+  roc <- read.csv(src(ctx, "02_analyse/report_onset_counts.csv"), colClasses = c("character", "character", "character", "numeric"))
+  h <- handling_codes_of(rep$outcome_handling)
+  ids <- sort(unique(imp$imputation)); x <- day_int(imp$date); days <- sort(unique(x))
+  before <- as.numeric(unlist(rep$adjustment$imputed_before_series))
+  by_day <- function(f) vapply(days, function(d) f(imp[x == d, ]), "")
+  c(";; ---- v0.9: 03_model/imputations.csv grouped by day and imputation; model_report.json; 02_analyse ----",
+    def_const("rep_oh_basis", "Int", smt_int(h$date_basis)), def_const("rep_oh_missing", "Int", smt_int(h$missing_onset)),
+    def_const("rep_oh_recent", "Int", smt_int(h$recent_days)), def_const("rep_n_series", "Int", smt_int(rep$n_series %||% 1)),
+    def_const("n_imp_ids", "Int", smt_int(length(ids))),
+    def_const("imp_min_id", "Int", smt_int(min(ids))), def_const("imp_max_id", "Int", smt_int(max(ids))),
+    def_const("n_imp_rows", "Int", smt_int(nrow(imp))),
+    def_const("n_imp_distinct", "Int", smt_int(nrow(unique(data.frame(imp$imputation, x))))),
+    def_const("n_series_days", "Int", smt_int(nrow(dl))),
+    smt_table_fun("daily", day_int(dl$date), dl$cases, smt_int, "0"),
+    def_pred1("imp_day", days, "Int", smt_int),
+    smt_table_fun("day_rows", days, by_day(function(r) smt_int(nrow(r))), identity, "0"),
+    smt_table_fun("day_known_sum", days, by_day(function(r) lit_sum(r$cases - r$imputed)), identity, "0"),
+    smt_table_fun("day_imputed_sum", days, by_day(function(r) lit_sum(r$imputed)), identity, "0"),
+    smt_table_fun("day_p_sum", days, by_day(function(r) smt_sum(smt_real(r$expected_fraction), "0.0")), identity, "0.0", value_sort = "Real"),
+    smt_table_fun("day_p_min", days, by_day(function(r) smt_real(min(r$expected_fraction))), identity, "0.0", value_sort = "Real"),
+    smt_table_fun("day_p_max", days, by_day(function(r) smt_real(max(r$expected_fraction))), identity, "0.0", value_sort = "Real"),
+    smt_table_fun("imp_imputed_total", ids, vapply(ids, function(m) lit_sum(imp$imputed[imp$imputation == m]), ""), identity, "0"),
+    smt_table_fun("imp_before", seq_along(before), before, smt_int, "(- 1)"),
+    def_const("ro_missing_with_report", "Int", smt_int(sum(roc$cases[roc$date_onset == "" & roc$date_report != ""]))),
+    def_const("rep_completeness_drift", "Bool", smt_bool(isTRUE(rep$completeness_trend$drift))),
+    def_const("rep_delay_drift", "Bool", smt_bool(isTRUE(rep$delay_trend$drift))),
+    def_const("rep_observation_drift", "Bool", smt_bool(isTRUE(rep$observation_drift))))
 }
 
 # ---- visualise -----------------------------------------------------------------------------------------
@@ -295,7 +403,8 @@ report_facts <- function(ctx) {
   cl <- classify_claims(md)
   c(";; ---- report facts (03_model estimates and diagnostic; 05_report/results.json and report.md) ----",
     def_const("r_lo", "Real", smt_real(g$lower)), def_const("r_hi", "Real", smt_real(g$upper)),
-    def_const("drift", "Bool", smt_bool(isTRUE(rep$completeness_trend$drift))),
+    # the verdict's drift flag: the model's observation_drift (v0.9), checked by the model obligations against the protocol's rule
+    def_const("drift", "Bool", smt_bool(if (!is.null(rep$observation_drift)) isTRUE(rep$observation_drift) else isTRUE(rep$completeness_trend$drift))),
     def_const("reported_verdict_known", "Bool", smt_bool(known)),
     def_const("reported_verdict", "Verdict", if (known) res$verdict else "uncertain"),
     vapply(names(cl), function(n) def_const(n, "Bool", smt_bool(cl[[n]])), ""),

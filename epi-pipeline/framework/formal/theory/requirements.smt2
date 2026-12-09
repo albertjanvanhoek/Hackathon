@@ -3,7 +3,7 @@
 
 ;; The parts of the original request (26 Nov 2026) that requirements must cover.
 (define-fun request_part ((g String)) Bool
-  (or (= g "question") (= g "z3") (= g "fair") (= g "adapt") (= g "formalise_request") (= g "semantic") (= g "architecture") (= g "interface") (= g "authoring") (= g "learning")))
+  (or (= g "question") (= g "z3") (= g "fair") (= g "adapt") (= g "formalise_request") (= g "semantic") (= g "architecture") (= g "interface") (= g "authoring") (= g "learning") (= g "observation")))
 
 ;; @obligation id=facts_consistent kind=consistency
 ;; @desc The extracted facts are satisfiable (vacuity guard).

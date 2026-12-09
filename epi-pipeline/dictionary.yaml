@@ -12,7 +12,7 @@
 #
 # Roles: identifier, population, outcome_timing, observation_timing, exposure, outcome,
 #        estimate, diagnostic, provenance, metadata
-version: "0.2"
+version: "0.3"
 
 raw_table: input/raw.csv   # columns are the spec's data.columns mapping (described per run)
 
@@ -56,10 +56,10 @@ tables:
       action:    {title: "Action", type: string, role: provenance, description: "What the cleaning did with it.", missing: "never"}
 
   02_analyse/incidence_daily.csv:
-    description: "Daily outcome series: population cases with a known onset date, by onset date, zeros filled to the cutoff."
+    description: "Daily outcome series: population cases with a known outcome date (onset date, or report date when the question counts by report date), zeros filled to the cutoff."
     variables:
-      date:  {title: "Onset date", type: date, format: "%Y-%m-%d", role: exposure, description: "Onset day t (exposure contrast: day t+1 vs day t).", missing: "never"}
-      cases: {title: "Cases", type: integer, min: 0, unit: "cases per day", role: outcome, description: "Number of population cases with this onset date (the PECO outcome).", missing: "never"}
+      date:  {title: "Outcome date", type: date, format: "%Y-%m-%d", role: exposure, description: "Outcome day t (exposure contrast: day t+1 vs day t).", missing: "never"}
+      cases: {title: "Cases", type: integer, min: 0, unit: "cases per day", role: outcome, description: "Number of population cases with this outcome date (the PECO outcome before any imputation or nowcast).", missing: "never"}
 
   02_analyse/incidence_weekly.csv:
     description: "Outcome aggregated by ISO week of onset."
@@ -77,6 +77,24 @@ tables:
       n_with_onset:      {title: "With onset date", type: integer, min: 0, role: diagnostic, description: "Of those, cases with a known onset date.", missing: "never"}
       prop_with_onset:   {title: "Share with onset date", type: number, min: 0, max: 1, role: diagnostic, description: "n_with_onset / n_cases, rounded to 4 decimals.", missing: "never"}
 
+  02_analyse/report_onset_counts.csv:
+    description: "Population cases counted by report date, onset date and district (aggregated; the input of onset imputation and nowcasting)."
+    variables:
+      date_report: {title: "Report date", type: date, format: "%Y-%m-%d", role: observation_timing, description: "Date the cases were reported.", missing: "empty string = unknown"}
+      date_onset:  {title: "Onset date", type: date, format: "%Y-%m-%d", role: outcome_timing, description: "Symptom onset date of the cases.", missing: "empty string = unknown or implausible"}
+      district:    {title: "District", type: categorical, values_from: reference.districts, extra_values: [unknown], role: population, description: "District of the cases.", missing: "coded as 'unknown'"}
+      cases:       {title: "Cases", type: integer, min: 1, role: diagnostic, description: "Number of population cases with this report date, onset date and district.", missing: "never"}
+
+  02_analyse/missingness.csv:
+    description: "Share of population cases with a known onset date by district, sex, age band and report week, with a test of dependence per variable (observation diagnostic)."
+    variables:
+      variable:        {title: "Variable", type: categorical, values: [district, sex, age_band, report_week], role: diagnostic, description: "Variable the cases are grouped by.", missing: "never"}
+      level:           {title: "Level", type: string, role: diagnostic, description: "Value of the variable ('unknown' for missing age or district; report week as its Monday).", missing: "never"}
+      n_cases:         {title: "Cases", type: integer, min: 1, role: diagnostic, description: "Population cases at this level.", missing: "never"}
+      n_with_onset:    {title: "With onset date", type: integer, min: 0, role: diagnostic, description: "Of those, cases with a known onset date.", missing: "never"}
+      prop_with_onset: {title: "Share with onset date", type: number, min: 0, max: 1, role: diagnostic, description: "n_with_onset / n_cases, rounded to 4 decimals.", missing: "never"}
+      p_value:         {title: "p-value", type: number, min: 0, max: 1, role: diagnostic, description: "Likelihood-ratio test (logistic regression) that the share with an onset date differs between the levels of this variable; the same on every row of a variable.", missing: "empty string = not testable (one level, or no variation)"}
+
   03_model/estimates.csv:
     description: "Estimates of the PECO effect measure and derived quantities."
     variables:
@@ -91,12 +109,28 @@ tables:
   03_model/model_fit.csv:
     description: "Observed and fitted daily counts."
     variables:
-      date:      {title: "Onset date", type: date, format: "%Y-%m-%d", role: exposure, description: "Onset day.", missing: "never"}
-      observed:  {title: "Observed", type: integer, min: 0, unit: "cases per day", role: outcome, description: "Observed outcome count.", missing: "never"}
+      date:      {title: "Outcome date", type: date, format: "%Y-%m-%d", role: exposure, description: "Outcome day (onset day, or report day when the question counts by report date).", missing: "never"}
+      observed:  {title: "Observed", type: integer, min: 0, unit: "cases per day", role: outcome, description: "Observed outcome count (02_analyse/incidence_daily.csv).", missing: "never"}
+      adjusted:  {title: "Adjusted", type: number, min: 0, unit: "cases per day", role: outcome, description: "Mean over imputations of the count with imputed onsets, divided by the expected fraction already reported (nowcast); equals observed when the protocol adjusts nothing.", missing: "never"}
       fitted:    {title: "Fitted", type: number, min: 0, unit: "cases per day", role: estimate, description: "Fitted expected count (log-linear model).", missing: "never"}
       lower:     {title: "Fitted lower 95%", type: number, min: 0, unit: "cases per day", role: estimate, description: "Pointwise lower bound of the fitted mean.", missing: "never"}
       upper:     {title: "Fitted upper 95%", type: number, min: 0, unit: "cases per day", role: estimate, description: "Pointwise upper bound of the fitted mean.", missing: "never"}
       in_window: {title: "In fit window", type: boolean, role: exposure, description: "TRUE if the day is inside the fit window (the PECO time frame).", missing: "never"}
+
+  03_model/imputations.csv:
+    description: "The daily series the growth model is fitted to, one per imputation (one series when the protocol imputes and nowcasts nothing)."
+    variables:
+      imputation:        {title: "Imputation", type: integer, min: 1, role: estimate, description: "Imputation number (1..M).", missing: "never"}
+      date:              {title: "Date", type: date, format: "%Y-%m-%d", role: exposure, description: "Outcome day (onset day, or report day when the question counts by report date).", missing: "never"}
+      cases:             {title: "Cases", type: integer, min: 0, unit: "cases per day", role: outcome, description: "Cases with a known outcome date plus imputed onsets on this day.", missing: "never"}
+      imputed:           {title: "Imputed", type: integer, min: 0, unit: "cases per day", role: estimate, description: "Of those, cases whose onset date was imputed from the report date.", missing: "never"}
+      expected_fraction: {title: "Expected fraction reported", type: number, min: 0, max: 1, role: estimate, description: "Estimated share of cases with this onset day already reported by the cutoff (1 without nowcast); enters the model as offset log(expected_fraction).", missing: "never"}
+
+  03_model/delay_distribution.csv:
+    description: "Cumulative distribution of the delay from onset to report, corrected for right truncation (reverse-time estimator over all cases with both dates)."
+    variables:
+      delay: {title: "Delay", type: integer, min: 0, unit: "days", role: estimate, description: "Days from onset to report (the last row holds all longer delays).", missing: "never"}
+      cdf:   {title: "Cumulative share", type: number, min: 0, max: 1, role: estimate, description: "Estimated share of cases reported within this many days of onset.", missing: "never"}
 
   04_visualise/epicurve_data.csv:
     description: "The exact data drawn in epicurve.png."

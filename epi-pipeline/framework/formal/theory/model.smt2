@@ -84,3 +84,54 @@
                   (and (= win0 fit_w0) (= win1 fit_w1)))))
 (check-sat)
 (pop 1)
+
+;; ---- v0.9: outcome handling, imputation and nowcast -------------------------------------------
+;; Facts: the spec's handling codes (oh_*, adj_M, adj_max_delay); the model's own account (rep_*,
+;; imp_before); the series it fitted (03_model/imputations.csv) grouped by day (day_rows, day_known_sum,
+;; day_imputed_sum, day_p_sum, day_p_min, day_p_max) and by imputation (imp_imputed_total); the upstream
+;; daily outcome (daily) and the cases with a report date but no onset date (ro_missing_with_report,
+;; 02_analyse/report_onset_counts.csv). Identities per row are the stage validator's job.
+
+;; @obligation id=adjustment_as_protocol kind=instance
+;; @desc The model used the outcome handling of the spec (and protocol) and fitted exactly M series, numbered 1..M (M = 1 when nothing is imputed or nowcast).
+(push 1)
+(echo "@obligation adjustment_as_protocol")
+(assert (not (and (= rep_oh_basis oh_basis) (= rep_oh_missing oh_missing) (= rep_oh_recent oh_recent)
+                  (= rep_n_series adj_M) (= n_imp_ids adj_M) (= imp_min_id 1) (= imp_max_id adj_M))))
+(check-sat)
+(pop 1)
+
+;; @obligation id=imputation_conserves_cases kind=instance
+;; @desc Every series has exactly one row per day of the outcome series; on every day the series together hold M times the upstream known count (none imputed without imputation); per series, imputed onsets in and before the series add up to the cases reported without onset date.
+(push 1)
+(echo "@obligation imputation_conserves_cases")
+(assert (not (and (= n_imp_rows (* adj_M n_series_days)) (= n_imp_rows n_imp_distinct)
+                  (forall ((x Int)) (= (imp_day x) (and (<= series_first x) (<= x cutoff))))
+                  (forall ((x Int)) (=> (imp_day x)
+                    (and (= (day_rows x) adj_M) (= (day_known_sum x) (* adj_M (daily x)))
+                         (>= (day_imputed_sum x) 0) (=> (= oh_missing 0) (= (day_imputed_sum x) 0)))))
+                  (forall ((m Int)) (=> (<= 1 m adj_M)
+                    (and (>= (imp_before m) 0)
+                         (= (+ (imp_imputed_total m) (imp_before m)) (ite (= oh_missing 1) ro_missing_with_report 0))))))))
+(check-sat)
+(pop 1)
+
+;; @obligation id=nowcast_fraction_valid kind=instance
+;; @desc On every day all expected fractions reported lie in (0, 1]; they are 1 without nowcast and for days at least the maximum delay before the cutoff; their mean over the series does not increase towards the cutoff.
+(push 1)
+(echo "@obligation nowcast_fraction_valid")
+(assert (not (forall ((x Int)) (=> (imp_day x)
+               (and (< 0.0 (day_p_min x)) (<= (day_p_min x) (day_p_max x)) (<= (day_p_max x) 1.0)
+                    (=> (= oh_recent 0) (= (day_p_min x) 1.0))
+                    (=> (<= x (- cutoff adj_max_delay)) (= (day_p_min x) 1.0))
+                    (=> (< x cutoff) (<= (day_p_sum (+ x 1)) (day_p_sum x))))))))
+(check-sat)
+(pop 1)
+
+;; @obligation id=observation_drift_by_rule kind=instance
+;; @desc The drift flag the verdict will use is observation_drift_of (core.smt2) applied to the protocol's outcome handling and the model's two diagnostics.
+(push 1)
+(echo "@obligation observation_drift_by_rule")
+(assert (not (= rep_observation_drift (observation_drift_of oh_basis oh_missing oh_recent rep_completeness_drift rep_delay_drift))))
+(check-sat)
+(pop 1)

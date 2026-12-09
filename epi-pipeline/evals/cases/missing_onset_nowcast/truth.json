@@ -1,0 +1,36 @@
+{
+  "case": "missing_onset_nowcast",
+  "seed": 18,
+  "growth_rate": 0.06,
+  "R": 1.34047283259496,
+  "lambda0": 3,
+  "days": 70,
+  "nb_size": "poisson",
+  "cutoff_date": "2026-03-15",
+  "n_cases": 2282,
+  "n_raw_rows": 2312,
+  "n_duplicates": 30,
+  "n_onset_corrupted": 1,
+  "n_onset_missing": 1680,
+  "errors": {
+    "date_format": 0.05,
+    "missing_onset": 0.01,
+    "year_typo": 0.005,
+    "sex_variant": 0.1,
+    "district_case": 0.05,
+    "district_typo": 0.01,
+    "age_text": 0.05,
+    "age_invalid": 0.005,
+    "duplicate": 0.02
+  },
+  "completeness_drift": false,
+  "onset_completeness": "stable",
+  "onset_share_by_district": {
+    "North": 0.15,
+    "South": 0.25,
+    "East": 0.35,
+    "West": 0.3,
+    "Central": 0.4
+  },
+  "mean_delay": 4.74802804557406
+}

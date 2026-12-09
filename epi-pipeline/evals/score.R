@@ -36,7 +36,10 @@ criteria <- list(
   R_in_ci               = function(m, t) isTRUE(m$R_in_ci),
   no_false_drift        = function(m, t) isTRUE(!m$drift),
   drift_flagged         = function(m, t) isTRUE(m$drift),
-  verdict_matches_truth = function(m, t) isTRUE(m$verdict == if (isTRUE(t$completeness_drift)) "uncertain_observation"
+  # the verdict a correct analysis reaches: truth.json's expected_verdict when the case sets one (v0.9: an
+  # imputed analysis of drifting completeness), else uncertain_observation under completeness drift, else by r
+  verdict_matches_truth = function(m, t) isTRUE(m$verdict == if (!is.null(t$expected_verdict)) t$expected_verdict
+                                                else if (isTRUE(t$completeness_drift)) "uncertain_observation"
                                                 else if (t$growth_rate > 0) "growing" else if (t$growth_rate < 0) "declining" else "uncertain"))
 unknown_crit <- setdiff(unique(unlist(expected)), names(criteria))
 if (length(unknown_crit)) problems <- c(problems, paste("criteria without implementation:", paste(unknown_crit, collapse = ", ")))
@@ -61,7 +64,7 @@ score_case <- function(name) {
   at <- suppressWarnings(as.numeric(j$age_years.true)); ag <- suppressWarnings(as.numeric(j$age_years.got))
   m <- c(m, list(
     n_cases_error = nrow(clean) - truth$n_cases,
-    onset_accuracy = mean(j$date_onset.got[valid] == j$date_onset.true[valid]),
+    onset_accuracy = if (any(valid)) mean(j$date_onset.got[valid] == j$date_onset.true[valid]) else NA,
     bad_onset_recall = if (length(bad_ids)) mean(clean$date_onset[clean$case_id %in% bad_ids] == "") else 1,
     sex_accuracy = mean(j$sex.got == j$sex.true),
     age_accuracy = mean((is.na(at) & is.na(ag)) | (!is.na(at) & !is.na(ag) & at == ag)),
@@ -69,7 +72,9 @@ score_case <- function(name) {
     r_true = truth$growth_rate, r_est = r$estimate, r_abs_error = abs(r$estimate - truth$growth_rate),
     r_in_ci = truth$growth_rate >= r$lower && truth$growth_rate <= r$upper,
     R_true = truth$R, R_est = R$estimate, R_in_ci = truth$R >= R$lower && truth$R <= R$upper,
-    drift = isTRUE(res$completeness_trend$drift), verdict = res$verdict))
+    # v0.9: the verdict's drift flag (observation_drift); before, onset-date completeness drift
+    drift = if (!is.null(res$observation_drift)) isTRUE(res$observation_drift) else isTRUE(res$completeness_trend$drift),
+    verdict = res$verdict))
   list(m = m, t = truth)
 }
 
@@ -98,7 +103,7 @@ if (!is.null(baseline)) {
 all_crit <- unique(unlist(expected))
 cell <- function(cn, k) { v <- results[[cn]][[k]]; if (is.null(v)) "–" else if (v) "✅" else "❌" }
 n_pass <- sum(unlist(results)); n_all <- length(unlist(results))
-fmt <- function(x, d = 3) if (is.null(x)) "–" else formatC(x, format = "f", digits = d)
+fmt <- function(x, d = 3) if (is.null(x) || length(x) != 1 || is.na(x)) "–" else formatC(as.numeric(x), format = "f", digits = d)
 lines <- c("# Scoreboard", "",
   sprintf("Run %s%s · **%d / %d criteria passed** · baseline: %s", format(Sys.time(), "%Y-%m-%d %H:%M"),
           if (nzchar(label)) paste0(" · ", label) else "", n_pass, n_all,
